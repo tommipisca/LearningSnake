@@ -12,6 +12,7 @@ from typing import NamedTuple, Sequence
 # A cell on the grid as (x, y). (0, 0) is the top-left corner; y grows downwards.
 type Point = tuple[int, int]
 
+REWARD_FOOD = 10.0
 REWARD_DEATH = -10.0
 
 
@@ -87,11 +88,23 @@ class SnakeGame:
         # snake?" is answered in constant time instead of scanning the deque.
         self.occupied: set[Point] = set(body)
         self.direction = direction
-        self.food: Point | None = None
         self.score = 0
         self.done = False
         self.won = False
         self.steps_since_food = 0
+        self.food: Point | None = self._place_food()
+
+    def _place_food(self) -> Point | None:
+        """Pick a random free cell, or None if the snake fills the grid."""
+        # Building the list of free cells costs one pass over the grid,
+        # but it only happens when food is eaten, not on every step.
+        free = [
+            (x, y)
+            for y in range(self.height)
+            for x in range(self.width)
+            if (x, y) not in self.occupied
+        ]
+        return self.rng.choice(free) if free else None
 
     def is_collision(self, point: Point) -> bool:
         """True if the point is outside the grid or on the snake."""
@@ -105,24 +118,52 @@ class SnakeGame:
         direction=None keeps going straight. A direction opposite to the
         current one is ignored: the snake cannot reverse into itself.
         """
+        if self.done:
+            raise RuntimeError("the game is over: call reset() to play again")
+
         if direction is not None and direction is not self.direction.opposite():
             self.direction = direction
 
         head_x, head_y = self.snake[0]
         new_head = (head_x + self.direction.dx, head_y + self.direction.dy)
+        eating = new_head == self.food
 
-        # Move the tail first: the cell it leaves is free for the head
-        # in this same step.
-        tail = self.snake.pop()
-        self.occupied.remove(tail)
+        # When not eating, move the tail first: the cell it leaves is free
+        # for the head in this same step. When eating, the tail stays put
+        # and that is exactly how the snake grows by one cell.
+        if not eating:
+            tail = self.snake.pop()
+            self.occupied.remove(tail)
 
         if self.is_collision(new_head):
-            # Put the tail back so the final position stays drawable.
+            # Food is never on the snake or outside the grid, so a collision
+            # implies we were not eating and a tail was removed: put it back
+            # so the final position stays drawable.
             self.snake.append(tail)
             self.occupied.add(tail)
-            self.done = True
-            return StepResult(REWARD_DEATH, True, self.score)
+            return self._end(REWARD_DEATH)
 
         self.snake.appendleft(new_head)
         self.occupied.add(new_head)
+
+        if eating:
+            self.score += 1
+            self.steps_since_food = 0
+            self.food = self._place_food()
+            if self.food is None:
+                # No free cell left: the snake fills the whole grid.
+                self.won = True
+                return self._end(REWARD_FOOD)
+            return StepResult(REWARD_FOOD, False, self.score)
+
+        # A snake that wanders without eating would make a game last
+        # forever: stop it once it exceeds a limit that grows with its length.
+        self.steps_since_food += 1
+        if self.steps_since_food > self.starvation_factor * len(self.snake):
+            return self._end(REWARD_DEATH)
         return StepResult(0.0, False, self.score)
+
+    def _end(self, reward: float) -> StepResult:
+        """Mark the game as over and report the final step."""
+        self.done = True
+        return StepResult(reward, True, self.score)

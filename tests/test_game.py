@@ -2,7 +2,7 @@
 
 import pytest
 
-from snake.game import REWARD_DEATH, Direction, SnakeGame
+from snake.game import REWARD_DEATH, REWARD_FOOD, Direction, SnakeGame
 
 
 def test_reset_places_snake_in_center():
@@ -78,3 +78,58 @@ def test_is_collision():
 def test_invalid_size_raises(width, height):
     with pytest.raises(ValueError):
         SnakeGame(width, height)
+
+
+def test_food_never_on_snake():
+    for seed in range(200):
+        game = SnakeGame(20, 20, seed=seed)
+        assert game.food is not None
+        assert game.food not in game.snake
+
+
+def test_same_seed_same_food():
+    first, second = SnakeGame(20, 20, seed=42), SnakeGame(20, 20, seed=42)
+    assert first.food is not None
+    assert first.food == second.food
+
+
+def test_eating_grows_and_scores():
+    game = SnakeGame(20, 20, seed=0)
+    game.food = (11, 10)
+    result = game.step()
+    assert result.reward == REWARD_FOOD
+    assert result.score == 1
+    assert not result.done
+    # The tail stays where it was: the snake is one cell longer.
+    assert list(game.snake) == [(11, 10), (10, 10), (9, 10), (8, 10)]
+    assert game.steps_since_food == 0
+    assert game.food is not None
+    assert game.food not in game.snake
+
+
+def test_full_grid_is_a_win():
+    game = SnakeGame(4, 1)
+    assert game.food == (3, 0)  # the only free cell
+    result = game.step()
+    assert result.done
+    assert result.reward == REWARD_FOOD
+    assert game.won
+    assert game.food is None
+
+
+def test_starvation_ends_game():
+    game = SnakeGame(20, 20, starvation_factor=1)
+    game.food = (0, 0)  # far away, behind the snake
+    # The limit is starvation_factor * len(snake) = 3 steps without food.
+    for _ in range(3):
+        assert not game.step().done
+    result = game.step()
+    assert result.done
+    assert result.reward == REWARD_DEATH
+
+
+def test_step_after_done_raises():
+    game = SnakeGame(4, 1)
+    game.step()  # eats the only food and wins
+    with pytest.raises(RuntimeError):
+        game.step()
