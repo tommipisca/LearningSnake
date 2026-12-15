@@ -1,0 +1,10 @@
+# Python virtual environment
+.venv/
+
+# Python and pytest caches
+__pycache__/
+.pytest_cache/
+
+# Trained models and training runs (added in later stages)
+*.pt
+runs/
