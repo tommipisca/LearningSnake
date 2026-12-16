@@ -1,0 +1,146 @@
+"""Train the agent, with a window that shows its progress.
+
+    python train.py                  300 games, with the training window
+    python train.py --games 500 --seed 1 --out runs/model.pt
+    python train.py --no-window      no window, progress printed instead
+
+In the window, V switches between full-speed training and watching the
+network play at a visible speed. Training is the same either way: only
+the speed and the drawing change. Esc stops (the best network is saved
+at every new record, so nothing is lost).
+"""
+
+import argparse
+import time
+from pathlib import Path
+
+from agent.introspect import snapshot
+from agent.learner import Learner
+from agent.state import get_state
+from snake.game import SnakeGame
+
+WATCH_SPEED = 15  # steps per second while watching
+FAST_FRAME = 0.2  # seconds of training between redraws at full speed
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Train the Snake agent.")
+    parser.add_argument("--games", type=int, default=300, help="games to play (default 300)")
+    parser.add_argument("--seed", type=int, default=None, help="seed for a repeatable run")
+    parser.add_argument("--out", type=Path, default=Path("runs/model.pt"), help="best model file")
+    parser.add_argument("--no-window", action="store_true", help="train without a window")
+    return parser.parse_args()
+
+
+def save_chart(scores: list[int], path: Path) -> None:
+    """Save the scores and their moving average as an image."""
+    import matplotlib
+
+    from viz.training_window import AVERAGE_WINDOW, moving_average
+
+    matplotlib.use("Agg")  # draw to a file only, never open a window
+    import matplotlib.pyplot as plt
+
+    plt.figure(figsize=(9, 5))
+    plt.plot(scores, alpha=0.4, label="score")
+    plt.plot(moving_average(scores, AVERAGE_WINDOW), linewidth=2, label=f"mean of last {AVERAGE_WINDOW}")
+    plt.xlabel("game")
+    plt.ylabel("score")
+    plt.legend()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(path)
+    plt.close()
+
+
+def train_without_window(learner: Learner, game: SnakeGame, total_games: int) -> None:
+    while learner.games < total_games:
+        result = learner.step(game)
+        if result.done and learner.games % 10 == 0:
+            recent = learner.scores[-10:]
+            print(
+                f"game {learner.games:4d}: mean of last 10 = {sum(recent) / 10:5.1f}, "
+                f"record = {learner.record}, random moves = {learner.epsilon:.0%}"
+            )
+
+
+def train_with_window(learner: Learner, game: SnakeGame, total_games: int) -> None:
+    # Only needed here, so --no-window works without a display.
+    import pygame
+
+    from viz.training_window import TrainingStats, TrainingWindow
+
+    window = TrainingWindow(game, learner.batch_size)
+    clock = pygame.time.Clock()
+    watching = False
+    running = True
+    steps_per_second = 0.0
+    snap = snapshot(learner.model, get_state(game))
+
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    running = False
+                elif event.key == pygame.K_v:
+                    watching = not watching
+
+        finished = learner.games >= total_games
+        if not finished:
+            start, steps = time.perf_counter(), 0
+            if watching:
+                # Look inside the network on the state it is about to act on,
+                # so the picture matches the move it makes.
+                snap = snapshot(learner.model, get_state(game))
+                learner.step(game)
+                # One step per frame: the speed is set by clock.tick below.
+                steps_per_second = WATCH_SPEED
+            else:
+                # Many steps between two redraws: the training runs at full
+                # speed and the window still answers keys a few times a second.
+                while time.perf_counter() - start < FAST_FRAME and learner.games < total_games:
+                    learner.step(game)
+                    steps += 1
+                steps_per_second = steps / max(time.perf_counter() - start, 1e-9)
+                snap = snapshot(learner.model, get_state(game))
+
+        stats = TrainingStats(
+            games=learner.games,
+            total_games=total_games,
+            record=learner.record,
+            scores=learner.scores,
+            epsilon=learner.epsilon,
+            watching=watching,
+            steps_per_second=0.0 if finished else steps_per_second,
+            finished=finished,
+        )
+        window.show(stats, snap, learner.last_move)
+        # While watching (or once finished) wait between frames; at full
+        # speed the training itself fills the time.
+        if watching or finished:
+            clock.tick(WATCH_SPEED)
+
+    window.close()
+
+
+def main() -> None:
+    args = parse_args()
+    learner = Learner(seed=args.seed, save_path=args.out)
+    game = SnakeGame(seed=args.seed)
+
+    if args.no_window:
+        train_without_window(learner, game, args.games)
+    else:
+        train_with_window(learner, game, args.games)
+
+    if learner.scores:
+        chart_path = args.out.with_name("scores.png")
+        save_chart(learner.scores, chart_path)
+        print(f"{learner.games} games, record {learner.record}")
+        print(f"best model: {args.out}   chart: {chart_path}")
+        print(f"watch it play: python watch.py --model {args.out}")
+
+
+if __name__ == "__main__":
+    main()

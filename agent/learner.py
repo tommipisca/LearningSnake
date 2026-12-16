@@ -7,6 +7,7 @@ network more and more (exploitation). The share of random moves is epsilon.
 
 import random
 from pathlib import Path
+from typing import NamedTuple
 
 import torch
 
@@ -16,6 +17,14 @@ from agent.model import QNet, choose_action, save_model
 from agent.state import get_state
 from agent.trainer import QTrainer
 from snake.game import SnakeGame, StepResult
+
+
+class LastMove(NamedTuple):
+    """The most recent move, kept so it can be shown while training."""
+
+    action: Action
+    random: bool  # chosen at random (exploration) rather than by the network
+    error: float  # target - Q-value before learning: how wrong the estimate was
 
 
 class Learner:
@@ -45,6 +54,8 @@ class Learner:
         self.games = 0
         self.scores: list[int] = []
         self.record = 0
+        self.last_move: LastMove | None = None
+        self._last_was_random = False
 
     @property
     def epsilon(self) -> float:
@@ -54,7 +65,8 @@ class Learner:
 
     def act(self, state: torch.Tensor) -> Action:
         """A random action with probability epsilon, otherwise the network's choice."""
-        if self.rng.random() < self.epsilon:
+        self._last_was_random = self.rng.random() < self.epsilon
+        if self._last_was_random:
             return Action(self.rng.randrange(len(Action)))
         return choose_action(self.model, state)
 
@@ -71,13 +83,19 @@ class Learner:
         self.memory.push(Transition(state, action, result.reward, next_state, result.done))
 
         # Short-term learning: this single move, as a batch of one.
-        self.trainer.train_step(
+        batch = (
             state.unsqueeze(0),
             torch.tensor([action]),
             torch.tensor([result.reward]),
             next_state.unsqueeze(0),
             torch.tensor([float(result.done)]),
         )
+        # How wrong the estimate was, measured before learning changes it.
+        with torch.no_grad():
+            q_before = self.model(state)[action].item()
+        target = self.trainer.compute_targets(*batch[2:]).item()
+        self.last_move = LastMove(action, self._last_was_random, target - q_before)
+        self.trainer.train_step(*batch)
 
         if result.done:
             self._end_game(game)

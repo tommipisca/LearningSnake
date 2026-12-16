@@ -5,31 +5,46 @@ import pygame
 from snake.game import SnakeGame
 
 # Colors as (red, green, blue), each from 0 to 255.
-BACKGROUND = (24, 26, 33)
-GRID_LINE = (34, 37, 46)
-SNAKE_BODY = (76, 175, 80)
-SNAKE_HEAD = (165, 214, 167)
-FOOD = (239, 83, 80)
-TEXT = (236, 239, 241)
+BACKGROUND = (25, 26, 46)  # deep indigo
+GRID_LINE = (36, 38, 64)
+SNAKE_BODY = (196, 186, 160)  # bone
+SNAKE_HEAD = (240, 233, 214)
+FOOD = (252, 165, 10)  # amber: the colour of reward, as in the network view
+TEXT = (232, 230, 240)
+DIM_TEXT = (138, 140, 170)
 OVERLAY = (0, 0, 0, 160)  # the 4th value is transparency (alpha)
 
 HUD_HEIGHT = 40  # space above the grid for the score
 
 
-class Renderer:
-    """Opens a window and draws the current state of a game on demand."""
+def load_font(size: int) -> pygame.font.Font:
+    """Bahnschrift (a technical sans that ships with Windows) or pygame's own font."""
+    path = pygame.font.match_font("bahnschrift")
+    return pygame.font.Font(path, size) if path else pygame.font.Font(None, size + 6)
 
-    def __init__(self, game: SnakeGame, cell_size: int = 25) -> None:
+
+class Renderer:
+    """Opens a window and draws the current state of a game on demand.
+
+    Subclasses can ask for extra room to the right of and below the board
+    and fill it in _draw_panel().
+    """
+
+    def __init__(
+        self, game: SnakeGame, cell_size: int = 25, extra_width: int = 0, extra_height: int = 0
+    ) -> None:
         pygame.init()
         self.game = game
         self.cell_size = cell_size
-        width = game.width * cell_size
-        height = game.height * cell_size + HUD_HEIGHT
-        self.screen = pygame.display.set_mode((width, height))
+        self.board_rect = pygame.Rect(
+            0, 0, game.width * cell_size, game.height * cell_size + HUD_HEIGHT
+        )
+        self.screen = pygame.display.set_mode(
+            (self.board_rect.width + extra_width, self.board_rect.height + extra_height)
+        )
         pygame.display.set_caption("LearningSnake")
-        # None selects pygame's built-in font, so no font file is needed.
-        self.font = pygame.font.Font(None, 32)
-        self.small_font = pygame.font.Font(None, 24)
+        self.font = load_font(24)
+        self.small_font = load_font(17)
 
     def _cell_rect(self, x: int, y: int) -> pygame.Rect:
         """The on-screen rectangle of grid cell (x, y), with a 1px gap."""
@@ -58,24 +73,28 @@ class Renderer:
             pygame.draw.rect(self.screen, SNAKE_BODY, self._cell_rect(x, y), border_radius=4)
         pygame.draw.rect(self.screen, SNAKE_HEAD, self._cell_rect(*game.snake[0]), border_radius=6)
 
-        score = self.font.render(f"Score: {game.score}", True, TEXT)
+        score = self.font.render(f"Score {game.score}", True, TEXT)
         self.screen.blit(score, (12, (HUD_HEIGHT - score.get_height()) // 2))
 
         if game.done:
             self._draw_game_over()
 
+        self._draw_panel()
         pygame.display.flip()
+
+    def _draw_panel(self) -> None:
+        """Draw the extra room: nothing here, subclasses fill it in."""
 
     def _draw_game_over(self) -> None:
         """Dim the board and show the end-of-game message."""
         # A surface with SRCALPHA can be semi-transparent.
-        shade = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+        shade = pygame.Surface(self.board_rect.size, pygame.SRCALPHA)
         shade.fill(OVERLAY)
-        self.screen.blit(shade, (0, 0))
+        self.screen.blit(shade, self.board_rect.topleft)
 
         title = self.font.render("You win!" if self.game.won else "Game over", True, TEXT)
         hint = self.small_font.render("R to restart, Esc to quit", True, TEXT)
-        center_x, center_y = self.screen.get_rect().center
+        center_x, center_y = self.board_rect.center
         self.screen.blit(title, title.get_rect(center=(center_x, center_y - 15)))
         self.screen.blit(hint, hint.get_rect(center=(center_x, center_y + 15)))
 

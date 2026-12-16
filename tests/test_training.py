@@ -12,6 +12,7 @@ from agent.model import QNet, choose_action
 from agent.state import STATE_SIZE, get_state
 from agent.trainer import QTrainer
 from snake.game import SnakeGame
+from viz.training_window import moving_average
 
 
 def make_transition(value: float, done: bool = False) -> Transition:
@@ -140,3 +141,30 @@ def test_training_improves_the_score():
     scores = train(games=150, seed=0)
     first, last = scores[:30], scores[-30:]
     assert sum(last) / len(last) > sum(first) / len(first) + 5
+
+
+def test_moving_average():
+    assert moving_average([1, 2, 3, 4], window=2) == [1.0, 1.5, 2.5, 3.5]
+    assert moving_average([], window=5) == []
+
+
+def test_last_move_records_action_and_error():
+    learner = Learner(seed=0, epsilon_start=0.0, epsilon_end=0.0)
+    game = SnakeGame(4, 1)  # going straight eats the only food and wins
+    learner.model.layers[-1].bias.data[Action.STRAIGHT] = 100.0  # make the network pick it
+    state = get_state(game)
+    with torch.no_grad():
+        q_before = learner.model(state)[Action.STRAIGHT].item()
+    learner.step(game)
+    move = learner.last_move
+    assert move.action is Action.STRAIGHT
+    assert move.random is False
+    # The game ended with +10, so the target is exactly 10.
+    assert move.error == pytest.approx(10.0 - q_before)
+
+
+def test_random_moves_are_flagged():
+    learner = Learner(seed=0, epsilon_start=1.0)
+    game = SnakeGame(seed=0)
+    learner.step(game)
+    assert learner.last_move.random is True

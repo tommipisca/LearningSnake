@@ -5,6 +5,7 @@ import torch
 from torch import nn
 
 from agent.actions import Action, to_direction
+from agent.introspect import snapshot
 from agent.model import QNet, choose_action, load_model, save_model
 from agent.play import play_episode, play_step
 from agent.state import STATE_LABELS, STATE_SIZE, get_state
@@ -161,3 +162,19 @@ def test_circling_forever_still_ends():
     play_episode(FixedPolicy(Action.TURN_RIGHT), game)
     assert game.done
     assert not game.won
+
+
+def test_snapshot_matches_the_network():
+    torch.manual_seed(0)
+    model = QNet()
+    state = get_state(SnakeGame(20, 20, seed=0))
+    snap = snapshot(model, state)
+    first, _, second = model.layers
+    with torch.no_grad():
+        assert torch.allclose(snap.q_values, model(state))
+        assert torch.allclose(snap.hidden, torch.relu(first(state)))
+        # Each neuron's input contributions plus its bias give its raw value.
+        assert torch.allclose(snap.input_to_hidden.sum(dim=1) + first.bias, first(state))
+        assert torch.allclose(snap.hidden_to_output.sum(dim=1) + second.bias, model(state))
+    assert snap.input_to_hidden.shape == (256, STATE_SIZE)
+    assert snap.hidden_to_output.shape == (len(Action), 256)
