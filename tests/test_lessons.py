@@ -1,6 +1,13 @@
 """Tests for the PyTorch lessons in lessons/."""
 
-from lessons import lesson1_tensors, lesson2_autograd, lesson3_linear_regression
+import torch
+
+from lessons import (
+    lesson1_tensors,
+    lesson2_autograd,
+    lesson3_linear_regression,
+    lesson4_tiny_network,
+)
 
 
 def test_lesson1_runs(capsys):
@@ -39,3 +46,37 @@ def test_linear_regression_learns_slope_and_intercept():
 
 def test_linear_regression_is_repeatable():
     assert lesson3_linear_regression.train_linear(seed=7) == lesson3_linear_regression.train_linear(seed=7)
+
+
+def test_sine_data_has_column_shape():
+    x, y = lesson4_tiny_network.make_sine_data()
+    assert x.shape == (200, 1)
+    assert y.shape == (200, 1)
+
+
+def test_untrained_network_is_bad():
+    # Without training the network is useless: this is what training fixes.
+    torch.manual_seed(0)
+    model = lesson4_tiny_network.TinyNet()
+    assert lesson4_tiny_network.evaluate(model) > 0.1
+
+
+def test_tiny_network_learns_sine():
+    _, loss = lesson4_tiny_network.train_sine()
+    assert loss < 0.01
+
+
+def test_tiny_network_is_repeatable():
+    _, first = lesson4_tiny_network.train_sine(epochs=50, seed=3)
+    _, second = lesson4_tiny_network.train_sine(epochs=50, seed=3)
+    assert first == second
+
+
+def test_saved_model_predicts_the_same(tmp_path):
+    model, _ = lesson4_tiny_network.train_sine(epochs=50)
+    path = tmp_path / "tiny_net.pt"
+    lesson4_tiny_network.save_model(model, path)
+    loaded = lesson4_tiny_network.load_model(path)
+    x, _ = lesson4_tiny_network.make_sine_data()
+    with torch.no_grad():
+        assert torch.equal(model(x), loaded(x))
