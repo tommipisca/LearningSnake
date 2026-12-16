@@ -8,7 +8,7 @@ network to play Snake with reinforcement learning.
 1. **The game** – a complete Snake, playable with the keyboard. *(done)*
 2. **PyTorch basics** – tensors, gradients and a tiny network, apart from the game. *(done)*
 3. **The network looks at the game** – turning the game state into numbers and choosing a move. *(done)*
-4. **Training** – rewards, Deep Q-Learning and a chart of the score going up.
+4. **Training** – rewards, Deep Q-Learning and a live view of the network learning. *(done)*
 5. **Advanced** – a convolutional network that sees the whole grid.
 
 Notes on the concepts of each stage are in [docs/lessons](docs/lessons).
@@ -43,10 +43,23 @@ python -m lessons.lesson4_tiny_network
 
 Lesson 4 saves its model and chart in `runs/` (not tracked by git).
 
+## Train the network
+
+```powershell
+python train.py
+python train.py --games 500 --seed 1 --out runs/model.pt
+python train.py --no-window
+```
+
+The window shows the game, the network deciding each move and the scores
+so far. V switches between full-speed training and watching the network
+play; Esc stops. The best network is saved at every new record
+(`runs/model.pt`), with a chart of all scores (`runs/scores.png`).
+
 ## Watch the network play
 
 ```powershell
-python watch.py
+python watch.py --model runs/model.pt
 python watch.py --model runs/model.pt --seed 1 --speed 20
 ```
 
@@ -55,7 +68,8 @@ Without `--model` the network is untrained and plays badly. R to restart, Esc to
 ## Tests
 
 ```powershell
-pytest
+pytest            # fast tests
+pytest -m slow    # a real 150-game training, about a minute
 ```
 
 ## Project layout
@@ -69,8 +83,14 @@ agent/actions.py   the three relative moves
 agent/state.py     the game as 11 numbers
 agent/model.py     the Q-network
 agent/play.py      the network playing without a window
+agent/memory.py    replay memory of past moves
+agent/trainer.py   one Q-learning step
+agent/learner.py   the agent that explores, plays and learns
+agent/introspect.py  the network's inner values, for drawing
+viz/               the training window and the network view
+train.py           train the network
 watch.py           watch the network play
 lessons/           stand-alone PyTorch lessons
-tests/             automated tests of the game and the lessons
+tests/             automated tests of the game, the agent and the lessons
 docs/lessons/      notes on the concepts of each stage
 ```
