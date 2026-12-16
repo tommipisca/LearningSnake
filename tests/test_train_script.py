@@ -2,7 +2,7 @@ import pytest
 
 from agent.learner import Learner
 from snake.game import SnakeGame
-from train import checkpoint_path, prepare_learner
+from train import checkpoint_path, games_goal, parse_args, prepare_learner, should_resume
 
 
 def test_checkpoint_sits_next_to_the_model(tmp_path):
@@ -49,3 +49,29 @@ def test_resume_refuses_another_net(tmp_path):
     Learner(seed=0).save_checkpoint(checkpoint_path(out))
     with pytest.raises(SystemExit, match="leave out --net"):
         prepare_learner(out, resume=True, seed=0, net="cnn")
+
+
+def test_total_resumes_by_itself_when_there_is_a_checkpoint(tmp_path):
+    out = tmp_path / "model.pt"
+    assert not should_resume(out, resume=False, total=500)  # nothing to continue yet
+    Learner(seed=0).save_checkpoint(checkpoint_path(out))
+    assert should_resume(out, resume=False, total=500)
+    assert not should_resume(out, resume=False, total=None)  # --games needs --resume
+
+
+@pytest.mark.parametrize(
+    "played, games, total, goal",
+    [
+        (0, None, None, 300),  # default: 300 games
+        (100, 50, None, 150),  # --games adds games
+        (100, None, 250, 250),  # --total is the total
+        (400, None, 250, 400),  # already past it: nothing to do
+    ],
+)
+def test_games_goal(played, games, total, goal):
+    assert games_goal(played, games, total) == goal
+
+
+def test_games_and_total_cannot_go_together():
+    with pytest.raises(SystemExit):
+        parse_args(["--games", "10", "--total", "100"])

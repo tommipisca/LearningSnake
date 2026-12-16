@@ -51,6 +51,7 @@ python train.py
 python train.py --games 500 --seed 1 --out runs/model.pt
 python train.py --no-window
 python train.py --resume --games 200
+python train.py --total 1000
 ```
 
 The window shows the game, the network deciding each move and the scores
@@ -59,7 +60,10 @@ play; Esc stops. The best network is saved at every new record
 (`runs/model.pt`), with a chart of all scores (`runs/model_scores.png`).
 
 `--resume` continues the training of `--out` from where it stopped, saved in
-`runs/model_checkpoint.pt`; `--games` then counts the games to add. To keep
+`runs/model_checkpoint.pt`; `--games` then counts the games to add.
+`--total` gives the number of games to reach in all instead: it continues
+the checkpoint if there is one and starts a new training if not, so the
+same command can be run again and again. To keep
 a trained network safe, a new run never overwrites an existing model: start
 a fresh one under another name with `--out`.
 

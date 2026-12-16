@@ -4,6 +4,7 @@
     python train.py --games 500 --seed 1 --out runs/model.pt
     python train.py --no-window      no window, progress printed instead
     python train.py --resume         300 more games for runs/model.pt
+    python train.py --total 1000     up to 1000 games in all, resuming if possible
     python train.py --net cnn --out runs/cnn.pt   the convolutional network, 10x10 board
 
 In the window, V switches between full-speed training and watching the
@@ -31,16 +32,38 @@ WATCH_SPEED = 15  # steps per second while watching
 FAST_FRAME = 0.2  # seconds of training between redraws at full speed
 
 
-def parse_args() -> argparse.Namespace:
+DEFAULT_GAMES = 300
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """The command line options; argv=None reads them from the command line."""
     parser = argparse.ArgumentParser(description="Train the Snake agent.")
-    parser.add_argument("--games", type=int, default=300, help="games to play in this run (default 300)")
+    # Two ways to say how long to train: only one can be given.
+    length = parser.add_mutually_exclusive_group()
+    length.add_argument("--games", type=int, help=f"games to play in this run (default {DEFAULT_GAMES})")
+    length.add_argument(
+        "--total", type=int, help="games to reach in all, continuing the checkpoint if there is one"
+    )
     parser.add_argument("--seed", type=int, default=None, help="seed for a repeatable run")
     parser.add_argument("--out", type=Path, default=Path("runs/model.pt"), help="best model file")
     parser.add_argument("--no-window", action="store_true", help="train without a window")
     parser.add_argument("--resume", action="store_true", help="continue the training of --out")
     parser.add_argument("--net", choices=NETS, help="mlp: 11 numbers (default); cnn: the whole grid")
     parser.add_argument("--size", type=int, help="side of the board in cells (default: 20 for mlp, 10 for cnn)")
-    return parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def should_resume(out: Path, resume: bool, total: int | None) -> bool:
+    """--resume continues a training; so does --total, when there is one to continue."""
+    return resume or (total is not None and checkpoint_path(out).exists())
+
+
+def games_goal(played: int, games: int | None, total: int | None) -> int:
+    """How many games the learner must have played when this run ends."""
+    if total is not None:
+        return max(total, played)
+    # --games counts the games of this run, on top of any already played.
+    return played + (games or DEFAULT_GAMES)
 
 
 def checkpoint_path(out: Path) -> Path:
@@ -181,10 +204,13 @@ def main() -> None:
     # CPU cores costs more than it saves. Measured on a 16-thread laptop CPU,
     # one thread trains 2.6 times faster, for both networks.
     torch.set_num_threads(1)
-    learner = prepare_learner(args.out, args.resume, args.seed, args.net, args.size)
+    resume = should_resume(args.out, args.resume, args.total)
+    learner = prepare_learner(args.out, resume, args.seed, args.net, args.size)
+    total_games = games_goal(learner.games, args.games, args.total)
+    if learner.games >= total_games:
+        print(f"{args.out} has already played {learner.games} games: nothing to do")
+        return
     game = SnakeGame(learner.board_size, learner.board_size, seed=args.seed)
-    # --games counts the games of this run, on top of any already played.
-    total_games = learner.games + args.games
     if learner.games:
         print(f"continuing after {learner.games} games (record {learner.record})")
 
@@ -204,7 +230,7 @@ def main() -> None:
         print(f"{learner.games} games, record {learner.record}")
         print(f"best model: {args.out}   chart: {chart_path(args.out)}")
         print(f"watch it play:  python watch.py --model {args.out}")
-        print(f"train it more:  python train.py --resume --out {args.out}")
+        print(f"train it more:  python train.py --out {args.out} --total {learner.games + DEFAULT_GAMES}")
 
 
 if __name__ == "__main__":

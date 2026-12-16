@@ -6,7 +6,14 @@ not the same as starting again:
 ```powershell
 python train.py --games 300            # a first run
 python train.py --resume --games 200   # 200 more games for runs/model.pt
+python train.py --total 1000           # up to 1000 games in all
 ```
+
+`--games` counts the games of this run; `--total` counts all the games of
+the network, those of earlier runs included. With `--total` there is no
+need for `--resume`: if a checkpoint exists, the training continues from
+it, otherwise it starts from zero. When the network has already played
+that many games, nothing happens. The two options cannot be used together.
 
 ## Model file and checkpoint
 
