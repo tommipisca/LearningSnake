@@ -2,9 +2,11 @@
 
 import pytest
 import torch
+from torch import nn
 
 from agent.actions import Action, to_direction
 from agent.model import QNet, choose_action, load_model, save_model
+from agent.play import play_episode, play_step
 from agent.state import STATE_LABELS, STATE_SIZE, get_state
 from snake.game import Direction, SnakeGame
 
@@ -122,3 +124,40 @@ def test_saved_network_predicts_the_same(tmp_path):
     state = get_state(SnakeGame(20, 20, seed=0))
     with torch.no_grad():
         assert torch.equal(model(state), loaded(state))
+
+
+class FixedPolicy(nn.Module):
+    """A stand-in network that always prefers the same action."""
+
+    def __init__(self, action: Action) -> None:
+        super().__init__()
+        self.q_values = torch.zeros(len(Action))
+        self.q_values[action] = 1.0
+
+    def forward(self, state: torch.Tensor) -> torch.Tensor:
+        return self.q_values
+
+
+def test_play_step_moves_the_snake():
+    game = SnakeGame(20, 20, seed=0)
+    result = play_step(FixedPolicy(Action.TURN_LEFT), game)
+    assert game.snake[0] == (10, 9)  # was moving right, turned left = up
+    assert not result.done
+
+
+def test_untrained_network_plays_a_whole_game():
+    torch.manual_seed(0)
+    game = SnakeGame(20, 20, seed=0)
+    score = play_episode(QNet(), game)
+    assert game.done
+    assert score == game.score >= 0
+
+
+def test_circling_forever_still_ends():
+    # Always turning right draws a 2x2 square forever without eating:
+    # only the starvation limit can end this game.
+    game = SnakeGame(20, 20, seed=0)
+    game.food = (0, 0)
+    play_episode(FixedPolicy(Action.TURN_RIGHT), game)
+    assert game.done
+    assert not game.won
