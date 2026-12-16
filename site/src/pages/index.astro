@@ -1,0 +1,167 @@
+---
+import Base from "../layouts/Base.astro";
+import CourseCard from "../components/CourseCard.astro";
+import HeroSnake from "../components/HeroSnake.astro";
+import ScrollSnake from "../components/ScrollSnake.astro";
+import { courses } from "../data/courses";
+import { withBase } from "../lib/paths";
+import { stepsOf } from "../lib/steps";
+
+const counts = await Promise.all(courses.map(async (c) => (await stepsOf(c.slug)).length));
+---
+
+<Base
+  title="LearningSnake Academy: teach a snake to play Snake"
+  description="Four guided courses: build Snake in Python, learn PyTorch from zero, and train neural networks that learn to play it."
+>
+  <section class="hero">
+    <div class="intro">
+      <h1>Teach a snake to play&nbsp;Snake</h1>
+      <p class="lead">
+        Four courses take you from the first line of a game to a neural network that learns to play it by
+        itself. You need some Python. You don't need any machine learning.
+      </p>
+      <a class="button" href={withBase(`courses/${courses[0].slug}/`)}>Start with the game</a>
+    </div>
+    <HeroSnake />
+  </section>
+
+  <section class="courses" aria-labelledby="courses-title">
+    <ScrollSnake />
+    <header class="courses-header">
+      <h2 id="courses-title">Four courses, one snake</h2>
+      <p>
+        Each course builds on the one before. Every step ends with something you run on your own computer, and
+        a line telling you what you should see.
+      </p>
+    </header>
+    <ol class="course-list">
+      {
+        courses.map((course, i) => (
+          <li>
+            <CourseCard course={course} steps={counts[i]} />
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <section class="before" aria-labelledby="before-title">
+    <h2 id="before-title">What you need</h2>
+    <ul>
+      <li>Python 3.12 or newer, and a terminal you are comfortable typing into.</li>
+      <li>An editor. Any will do; VS Code is a good free one.</li>
+      <li>About an evening per course. The training in courses 3 and 4 runs on an ordinary laptop CPU.</li>
+    </ul>
+  </section>
+</Base>
+
+<script>
+  import { loadDone, safeStorage } from "../lib/progress";
+
+  // Each card says how far the reader got, and offers to continue.
+  const store = safeStorage();
+  for (const card of document.querySelectorAll<HTMLElement>(".card")) {
+    const total = Number(card.dataset.steps);
+    const done = loadDone(store, card.dataset.course!).size;
+    if (done === 0) continue;
+    card.querySelector(".progress")!.textContent =
+      done >= total ? `All ${total} steps done` : `${done} of ${total} steps done`;
+    card.querySelector(".start .label")!.textContent = done >= total ? "Open again" : "Continue course";
+  }
+</script>
+
+<style>
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 3rem clamp(2rem, 5vw, 5rem);
+    min-block-size: min(100svh, 56rem);
+    padding: 4rem clamp(1rem, 5vw, 4rem);
+    max-inline-size: 84rem;
+    margin-inline: auto;
+  }
+
+  h1 {
+    font-size: clamp(3rem, 7.2vw, 6.4rem);
+    line-height: 0.92;
+    letter-spacing: -0.035em;
+    font-stretch: 85%;
+    margin-block-end: 1.5rem;
+  }
+
+  .lead {
+    font-size: var(--step-1);
+    line-height: 1.5;
+    color: var(--text);
+    max-inline-size: 30ch;
+    margin-block-end: 2rem;
+  }
+
+  .courses {
+    position: relative;
+    max-inline-size: 76rem;
+    margin-inline: auto;
+    padding: 4rem clamp(1rem, 5vw, 4rem) 6rem;
+    view-timeline: --courses block;
+  }
+
+  .courses-header {
+    position: relative;
+    z-index: 1;
+    max-inline-size: 40rem;
+    margin-block-end: 4rem;
+  }
+
+  .courses-header p {
+    color: var(--dim);
+  }
+
+  .course-list {
+    position: relative;
+    z-index: 1;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 5rem;
+  }
+
+  .course-list li:nth-child(even) {
+    justify-self: end;
+  }
+
+  .before {
+    max-inline-size: 76rem;
+    margin-inline: auto;
+    padding: 0 clamp(1rem, 5vw, 4rem);
+  }
+
+  .before ul {
+    max-inline-size: var(--measure);
+    color: var(--dim);
+    padding-inline-start: 1.2em;
+  }
+
+  .before li {
+    margin-block-end: 0.4rem;
+  }
+
+  @media (max-width: 60rem) {
+    .hero {
+      grid-template-columns: 1fr;
+      min-block-size: 0;
+      padding-block: 3rem;
+    }
+
+    .course-list {
+      padding-inline-start: 2.25rem;
+      gap: 3.5rem;
+    }
+
+    .course-list li:nth-child(even) {
+      justify-self: stretch;
+    }
+  }
+</style>

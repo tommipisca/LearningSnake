@@ -1,0 +1,157 @@
+---
+// One long snake behind the course cards: its body draws down the page as it
+// scrolls, weaving from card to card. Pure decoration, so without JavaScript
+// or scroll-driven animations it is simply drawn in full, or absent.
+---
+
+<div class="spine" aria-hidden="true" data-spine>
+  <svg>
+    <defs>
+      <mask id="spine-mask" maskUnits="userSpaceOnUse">
+        <path class="spine-reveal" pathLength="1" />
+      </mask>
+    </defs>
+    <path class="spine-body" mask="url(#spine-mask)" />
+  </svg>
+  <div class="spine-head"><span class="eye"></span></div>
+</div>
+
+<script>
+  const spine = document.querySelector<HTMLElement>("[data-spine]")!;
+  const section = spine.parentElement!;
+  const svg = spine.querySelector("svg")!;
+  const mask = spine.querySelector("mask")!;
+  const paths = spine.querySelectorAll("path");
+  const head = spine.querySelector<HTMLElement>(".spine-head")!;
+
+  /** A path through the inner edge of each card, curving between them. */
+  function trace(): void {
+    const box = section.getBoundingClientRect();
+    const cards = [...section.querySelectorAll<HTMLElement>(".card")];
+    if (cards.length === 0) return;
+    const wide = matchMedia("(min-width: 60rem)").matches;
+    const points = cards.map((card, i) => {
+      const r = card.getBoundingClientRect();
+      const y = r.top - box.top + r.height / 2;
+      if (!wide) return { x: 16 + (i % 2 ? 8 : -6), y };
+      const left = i % 2 === 0; // odd courses sit on the left
+      return { x: left ? r.right - box.left + 18 : r.left - box.left - 18, y };
+    });
+    const first = cards[0].getBoundingClientRect();
+    const last = cards.at(-1)!.getBoundingClientRect();
+    // On narrow screens the snake runs down the left gutter, where the
+    // section's intro text also sits: it starts below that text.
+    const header = section.querySelector(".courses-header")?.getBoundingClientRect();
+    const top = wide || !header ? first.top - box.top - 120 : header.bottom - box.top + 12;
+    const start = { x: wide ? box.width / 2 : 14, y: Math.max(0, top) };
+    const end = { x: wide ? box.width / 2 : 14, y: last.bottom - box.top + 60 };
+    let d = `M${start.x} ${start.y}`;
+    let prev = start;
+    for (const p of [...points, end]) {
+      const dy = (p.y - prev.y) / 2;
+      d += ` C${prev.x} ${prev.y + dy} ${p.x} ${p.y - dy} ${p.x} ${p.y}`;
+      prev = p;
+    }
+    svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+    svg.setAttribute("width", String(box.width));
+    svg.setAttribute("height", String(box.height));
+    mask.setAttribute("width", String(box.width));
+    mask.setAttribute("height", String(box.height));
+    paths.forEach((path) => path.setAttribute("d", d));
+    head.style.offsetPath = `path("${d}")`;
+    spine.classList.add("traced");
+  }
+
+  new ResizeObserver(trace).observe(section);
+  trace();
+</script>
+
+<style>
+  .spine {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    visibility: hidden;
+  }
+
+  .spine.traced {
+    visibility: visible;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+  }
+
+  .spine-body {
+    fill: none;
+    stroke: var(--bone);
+    stroke-width: 12;
+    stroke-dasharray: 14 4;
+    opacity: 0.5;
+  }
+
+  .spine-reveal {
+    fill: none;
+    stroke: white;
+    stroke-width: 30;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+
+  .spine-head {
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: 26px;
+    block-size: 20px;
+    border-radius: 8px;
+    background: var(--head);
+    offset-distance: 100%;
+    offset-rotate: auto;
+  }
+
+  .eye {
+    position: absolute;
+    inset: 4px 5px auto auto;
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: 50%;
+    background: var(--night);
+  }
+
+  @supports ((animation-timeline: view()) and (animation-range: 0% 100%)) {
+    @media (prefers-reduced-motion: no-preference) {
+      .spine-reveal {
+        animation: spine-draw linear both;
+        animation-timeline: --courses;
+        animation-range: entry 30% exit 70%;
+      }
+
+      .spine-head {
+        animation: spine-head linear both;
+        animation-timeline: --courses;
+        animation-range: entry 30% exit 70%;
+      }
+    }
+  }
+
+  @keyframes spine-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes spine-head {
+    from {
+      offset-distance: 0%;
+    }
+    to {
+      offset-distance: 100%;
+    }
+  }
+</style>

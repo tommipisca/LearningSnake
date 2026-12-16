@@ -1,0 +1,59 @@
+---
+// The frame of every page: fonts, palette, skip link and footer.
+import "@fontsource-variable/bricolage-grotesque/standard.css";
+import "@fontsource/atkinson-hyperlegible/latin-400.css";
+import "@fontsource/atkinson-hyperlegible/latin-700.css";
+import "@fontsource/atkinson-hyperlegible/latin-400-italic.css";
+import "@fontsource/silkscreen/latin-400.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
+import "../styles/global.css";
+import { withBase } from "../lib/paths";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const repo = "https://github.com/tommipisca/LearningSnake";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#191a2e" />
+    <link rel="icon" href={withBase("favicon.svg")} type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <slot name="header" />
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <p>
+        LearningSnake Academy. The code of every course is in the
+        <a href={repo}>LearningSnake repository</a>, MIT licensed.
+      </p>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .site-footer {
+    border-block-start: 1px solid var(--grid);
+    margin-block-start: 6rem;
+    padding: 2rem clamp(1rem, 5vw, 4rem) 3rem;
+    color: var(--dim);
+    font-size: var(--step--1);
+  }
+
+  .site-footer p {
+    max-inline-size: var(--measure);
+    margin: 0;
+  }
+</style>

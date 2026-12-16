@@ -1,0 +1,420 @@
+---
+// One course: its steps in order, a rail that grows a snake segment for each
+// step done, and the next course at the end.
+import { render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import { courseBySlug, courses } from "../../data/courses";
+import { withBase } from "../../lib/paths";
+import { stepId, stepsOf } from "../../lib/steps";
+
+export function getStaticPaths() {
+  return courses.map((course) => ({ params: { course: course.slug } }));
+}
+
+const course = courseBySlug(Astro.params.course!);
+const steps = await stepsOf(course.slug);
+const rendered = await Promise.all(steps.map((step) => render(step)));
+const next = courses.find((c) => c.number === course.number + 1);
+const previous = courses.find((c) => c.number === course.number - 1);
+---
+
+<Base title={`${course.title}: LearningSnake Academy`} description={course.summary}>
+  <header class="bar" slot="header">
+    <a class="home" href={withBase("")}>LearningSnake Academy</a>
+    <span class="where">Course {course.number} of {courses.length}</span>
+  </header>
+
+  <div class="course" data-course={course.slug} data-steps={steps.length}>
+    <header class="course-intro">
+      <p class="number">Course {course.number}</p>
+      <h1>{course.title}</h1>
+      <p class="outcome">By the end you'll have {course.outcome}.</p>
+      <p class="meta">{steps.length} steps</p>
+    </header>
+
+    <nav class="rail" aria-label="Steps of this course">
+      <p class="rail-count" aria-live="polite"><span data-done-count>0</span> of {steps.length} done</p>
+      <ol>
+        {
+          steps.map((step, i) => (
+            <li data-step={stepId(step)}>
+              <a href={`#${stepId(step)}`}>
+                <span class="segment" aria-hidden="true" />
+                <span class="rail-title">
+                  <span class="sr-only">Step {i + 1}: </span>
+                  {step.data.title}
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+    </nav>
+
+    <div class="steps">
+      {
+        steps.map((step, i) => {
+          const { Content } = rendered[i];
+          const id = stepId(step);
+          return (
+            <section class="step" id={id} aria-labelledby={`${id}-title`}>
+              <p class="step-number">Step {i + 1}</p>
+              <h2 id={`${id}-title`}>{step.data.title}</h2>
+              {step.data.file && (
+                <p class="file">
+                  In <code>{step.data.file}</code>
+                </p>
+              )}
+              <div class="prose">
+                <Content />
+              </div>
+              {step.data.run && (
+                <div class="try">
+                  <h3>Run it</h3>
+                  <pre class="command"><code>{step.data.run}</code></pre>
+                </div>
+              )}
+              {step.data.expect && (
+                <div class="expect">
+                  <h3>You should see</h3>
+                  <p>{step.data.expect}</p>
+                </div>
+              )}
+              {step.data.image && (
+                <img
+                  class="shot"
+                  src={withBase(`img/${step.data.image}`)}
+                  alt={step.data.imageAlt ?? ""}
+                  loading="lazy"
+                  decoding="async"
+                />
+              )}
+              <button type="button" class="button quiet done-toggle" data-done={id} aria-pressed="false">
+                Mark step {i + 1} as done
+              </button>
+            </section>
+          );
+        })
+      }
+    </div>
+
+    <nav class="next" aria-label="Other courses">
+      {
+        previous && (
+          <a class="button quiet" href={withBase(`courses/${previous.slug}/`)}>
+            Back to course {previous.number}: {previous.title}
+          </a>
+        )
+      }
+      {
+        next ? (
+          <a class="button" href={withBase(`courses/${next.slug}/`)}>
+            Go on to course {next.number}: {next.title}
+          </a>
+        ) : (
+          <a class="button" href={withBase("")}>
+            Back to all courses
+          </a>
+        )
+      }
+    </nav>
+  </div>
+</Base>
+
+<script>
+  import "../../scripts/course";
+</script>
+
+<style>
+  .bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem clamp(1rem, 5vw, 4rem);
+    border-block-end: 1px solid var(--grid);
+  }
+
+  .home {
+    font-family: var(--font-display);
+    font-weight: 700;
+    color: var(--head);
+    text-decoration: none;
+  }
+
+  .where {
+    font-family: var(--font-pixel);
+    font-size: var(--step--1);
+    color: var(--dim);
+  }
+
+  .course {
+    display: grid;
+    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-template-areas:
+      ". intro"
+      "rail steps"
+      ". next";
+    gap: 0 clamp(2rem, 5vw, 5rem);
+    max-inline-size: 80rem;
+    margin-inline: auto;
+    padding: 3rem clamp(1rem, 5vw, 4rem) 0;
+  }
+
+  .course-intro {
+    grid-area: intro;
+    max-inline-size: var(--measure);
+    margin-block-end: 3rem;
+  }
+
+  .number,
+  .step-number {
+    font-family: var(--font-pixel);
+    font-size: var(--step--1);
+    color: var(--dim);
+    margin: 0 0 0.5rem;
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    letter-spacing: -0.03em;
+    font-stretch: 88%;
+  }
+
+  .outcome {
+    font-size: var(--step-1);
+    line-height: 1.45;
+  }
+
+  .meta {
+    color: var(--dim);
+  }
+
+  /* The rail: a snake that grows one segment per step done. */
+  .rail {
+    grid-area: rail;
+    position: sticky;
+    inset-block-start: 1.5rem;
+    align-self: start;
+    max-block-size: calc(100svh - 3rem);
+    overflow-y: auto;
+  }
+
+  .rail-count {
+    font-family: var(--font-pixel);
+    font-size: var(--step--1);
+    color: var(--dim);
+    margin: 0 0 1rem;
+  }
+
+  .rail ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .rail a {
+    display: grid;
+    grid-template-columns: 1.1rem 1fr;
+    gap: 0.75rem;
+    align-items: start;
+    padding: 0.35rem 0;
+    color: var(--dim);
+    text-decoration: none;
+    font-size: var(--step--1);
+    line-height: 1.35;
+  }
+
+  .rail a:hover {
+    color: var(--text);
+  }
+
+  .segment {
+    position: relative;
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    border-radius: 5px;
+    border: 2px solid var(--grid);
+    margin-block-start: 0.05rem;
+  }
+
+  /* Each segment links to the next, like the snake's body. */
+  .rail li:not(:last-child) .segment::after {
+    content: "";
+    position: absolute;
+    inset-block-start: calc(100% + 2px);
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    inline-size: 4px;
+    block-size: 1.2rem;
+    background: var(--grid);
+  }
+
+  .rail li.done .segment {
+    background: var(--bone);
+    border-color: var(--bone);
+  }
+
+  .rail li.done:not(:last-child) .segment::after {
+    background: var(--bone);
+  }
+
+  .rail li.done a {
+    color: var(--text);
+  }
+
+  /* The first step not done yet is the food the snake heads for. */
+  .rail li.next .segment {
+    border-color: var(--amber);
+    background: radial-gradient(circle, var(--amber) 0 35%, transparent 38%);
+  }
+
+  .steps {
+    grid-area: steps;
+    min-inline-size: 0;
+  }
+
+  .step {
+    max-inline-size: 46rem;
+    padding-block: 1rem 3.5rem;
+    margin-block-end: 2rem;
+    border-block-end: 1px solid var(--grid);
+    scroll-margin-block-start: 1.5rem;
+  }
+
+  .step h2 {
+    font-size: var(--step-3);
+  }
+
+  .file {
+    color: var(--dim);
+  }
+
+  .prose :global(h3) {
+    font-size: var(--step-1);
+    margin-block-start: 2rem;
+  }
+
+  .prose :global(ul),
+  .prose :global(ol) {
+    padding-inline-start: 1.3em;
+  }
+
+  .prose :global(li) {
+    margin-block-end: 0.3rem;
+  }
+
+  .prose :global(table) {
+    border-collapse: collapse;
+    margin-block-end: 1.25rem;
+    font-size: var(--step--1);
+  }
+
+  .prose :global(th),
+  .prose :global(td) {
+    border-block-end: 1px solid var(--grid);
+    padding: 0.4rem 0.9rem 0.4rem 0;
+    text-align: start;
+  }
+
+  .try h3,
+  .expect h3 {
+    font-size: var(--step-0);
+    font-family: var(--font-body);
+    color: var(--dim);
+    margin-block: 1.5rem 0.5rem;
+  }
+
+  .command {
+    background: var(--deep);
+  }
+
+  .expect p {
+    padding-inline-start: 1rem;
+    border-inline-start: 3px solid var(--amber);
+  }
+
+  .shot {
+    display: block;
+    border-radius: var(--radius);
+    border: 1px solid var(--grid);
+    margin-block: 1rem 1.5rem;
+  }
+
+  .done-toggle {
+    margin-block-start: 1.5rem;
+  }
+
+  .done-toggle[aria-pressed="true"] {
+    background: var(--bone);
+    border-color: var(--bone);
+    color: var(--night);
+  }
+
+  .next {
+    grid-area: next;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding-block: 1rem 2rem;
+  }
+
+  @media (max-width: 60rem) {
+    .course {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "intro"
+        "rail"
+        "steps"
+        "next";
+    }
+
+    /* On narrow screens the rail becomes a slim bar of segments. */
+    .rail {
+      inset-block-start: 0;
+      z-index: 2;
+      margin-inline: calc(-1 * clamp(1rem, 5vw, 4rem));
+      padding: 0.6rem clamp(1rem, 5vw, 4rem);
+      background: var(--night);
+      border-block-end: 1px solid var(--grid);
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      overflow: visible;
+      margin-block-end: 2rem;
+    }
+
+    .rail-count {
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    .rail ol {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .rail a {
+      display: block;
+      padding: 0.3rem 0;
+    }
+
+    .rail-title {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .rail li:not(:last-child) .segment::after {
+      display: none;
+    }
+
+    .step {
+      scroll-margin-block-start: 7rem; /* clears the sticky progress bar */
+    }
+  }
+</style>

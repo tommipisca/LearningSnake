@@ -1,0 +1,236 @@
+/* The game's palette: the site is the same world as the training window. */
+:root {
+  --night: #191a2e; /* page */
+  --deep: #141526; /* code, hero shadow */
+  --board: #23243f; /* cards, panels */
+  --grid: #2c2e4e; /* grid lines, quiet borders */
+  --bone: #c4baa0; /* snake body */
+  --head: #f0e9d6; /* snake head, headings */
+  --amber: #fca50a; /* food: the one accent, actions and progress */
+  --amber-ink: #3a2400; /* text on amber */
+  --text: #e8e6f0;
+  --dim: #a3a5c2; /* secondary text, AA on night and board */
+  --tongue: #e2566a; /* art only */
+
+  --font-display: "Bricolage Grotesque Variable", "Arial Narrow", sans-serif;
+  --font-body: "Atkinson Hyperlegible", "Verdana", sans-serif;
+  --font-pixel: "Silkscreen", "Courier New", monospace;
+  --font-code: "JetBrains Mono Variable", "Consolas", monospace;
+
+  /* Type scale, ratio 1.25 from an 18px body */
+  --step--1: 0.9rem;
+  --step-0: 1.125rem;
+  --step-1: 1.4rem;
+  --step-2: 1.75rem;
+  --step-3: 2.2rem;
+  --step-4: 2.75rem;
+
+  --measure: 68ch;
+  --radius: 10px;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--night);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-size: var(--step-0);
+  line-height: 1.6;
+  font-size-adjust: from-font;
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  color: var(--head);
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  margin: 0 0 0.5em;
+}
+
+h2 {
+  font-size: var(--step-3);
+}
+
+h3 {
+  font-size: var(--step-1);
+}
+
+p {
+  margin: 0 0 1em;
+  text-wrap: pretty;
+}
+
+a {
+  color: var(--amber);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+img,
+svg,
+canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+code {
+  font-family: var(--font-code);
+  font-size: 0.88em;
+}
+
+:not(pre) > code {
+  background: var(--board);
+  color: var(--head);
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+}
+
+pre {
+  font-size: 0.95rem;
+  line-height: 1.55;
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--grid);
+  overflow-x: auto;
+  margin: 0 0 1.25rem;
+  tab-size: 4;
+}
+
+pre code {
+  font-size: inherit;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-block-size: 44px;
+  padding: 0.55em 1.1em;
+  border-radius: 999px;
+  border: 2px solid var(--amber);
+  background: var(--amber);
+  color: var(--amber-ink);
+  font: 700 var(--step-0) / 1 var(--font-body);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.button:hover {
+  background: #ffbb3d;
+}
+
+.button.quiet {
+  background: transparent;
+  color: var(--amber);
+}
+
+.button.quiet:hover {
+  background: rgb(252 165 10 / 0.12);
+}
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: 1rem;
+  inset-block-start: -4rem;
+  z-index: 10;
+  background: var(--amber);
+  color: var(--amber-ink);
+  padding: 0.6em 1em;
+  border-radius: 8px;
+}
+
+.skip-link:focus {
+  inset-block-start: 1rem;
+}
+
+/* Copy buttons, added to code blocks by the course page script. */
+.copyable {
+  position: relative;
+}
+
+.copy {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  z-index: 1;
+}
+
+.copy-button {
+  min-inline-size: 24px;
+  min-block-size: 28px;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--grid);
+  background: rgb(35 36 63 / 0.92);
+  color: var(--dim);
+  font: 400 var(--step--1) / 1 var(--font-body);
+  cursor: pointer;
+}
+
+.copy-button:hover,
+.copy-button[data-copied] {
+  color: var(--head);
+  border-color: var(--bone);
+}
+
+.tip {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  white-space: nowrap;
+  font-size: var(--step--1);
+  color: var(--amber);
+}
+
+@media (hover: hover) {
+  .copy-button {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .copyable:hover .copy-button,
+  .copyable:focus-within .copy-button,
+  .copy-button:focus-visible,
+  .copy-button[data-copied] {
+    opacity: 1;
+  }
+}

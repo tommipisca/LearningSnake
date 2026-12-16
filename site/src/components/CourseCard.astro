@@ -1,0 +1,217 @@
+---
+// A course card: the snake's body coils around it, its head aiming at the
+// food. On scroll, the body draws itself around the card, head first.
+import Motif from "./motifs/Motif.astro";
+import type { Course } from "../data/courses";
+import { withBase } from "../lib/paths";
+
+interface Props {
+  course: Course;
+  steps: number;
+}
+
+const { course, steps } = Astro.props;
+const href = withBase(`courses/${course.slug}/`);
+const maskId = `coil-${course.slug}`;
+---
+
+<article class="card" data-course={course.slug} data-steps={steps}>
+  <svg class="coil" aria-hidden="true">
+    <defs>
+      <mask id={maskId} maskUnits="userSpaceOnUse" x="-40" y="-40" width="200%" height="200%">
+        <rect class="reveal" width="100%" height="100%" rx="12" pathLength="1" />
+        <rect x="-40" y="-40" width="122" height="54" fill="black" />
+        <rect x="-40" y="-40" width="54" height="104" fill="black" />
+      </mask>
+    </defs>
+    <rect class="body" width="100%" height="100%" rx="12" mask={`url(#${maskId})`} />
+    <path class="tail" d="M0 66 L0 82" />
+    <circle class="food" cx="50" cy="0" r="9" />
+    <g class="head">
+      <rect x="-14" y="-11" width="30" height="22" rx="8" />
+      <circle cx="-5" cy="-4" r="3" />
+    </g>
+  </svg>
+
+  <div class="content">
+    <p class="number">Course {course.number}</p>
+    <h3>{course.title}</h3>
+    <p class="summary">{course.summary}</p>
+    <div class="footer">
+      <a class="button start" href={href}>
+        <span class="label">Start course</span><span class="sr-only">: {course.title}</span>
+      </a>
+      <p class="progress" aria-live="polite">{steps} steps</p>
+    </div>
+  </div>
+  <Motif motif={course.motif} />
+</article>
+
+<style>
+  .card {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 1rem 1.5rem;
+    padding: 2.6rem 2.2rem 2rem;
+    background: var(--board);
+    border-radius: 14px;
+    max-inline-size: 36rem;
+    view-timeline: --card block;
+  }
+
+  .coil {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .body {
+    fill: none;
+    stroke: var(--bone);
+    stroke-width: 14;
+    stroke-dasharray: 15 4;
+  }
+
+  .reveal {
+    fill: none;
+    stroke: white;
+    stroke-width: 24;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+
+  .tail {
+    stroke: var(--bone);
+    stroke-width: 8;
+    stroke-linecap: round;
+  }
+
+  .food {
+    fill: var(--amber);
+  }
+
+  .head {
+    transform: translate(96px, 0);
+    transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .head {
+      transition: none;
+    }
+  }
+
+  .head rect {
+    fill: var(--head);
+  }
+
+  .head circle {
+    fill: var(--night);
+  }
+
+  .card:hover .head,
+  .card:focus-within .head {
+    transform: translate(84px, 0);
+  }
+
+  .content {
+    min-inline-size: 0;
+  }
+
+  .number {
+    font-family: var(--font-pixel);
+    font-size: var(--step--1);
+    color: var(--dim);
+    margin: 0 0 0.4rem;
+  }
+
+  h3 {
+    font-size: var(--step-3);
+    margin-block-end: 0.4rem;
+  }
+
+  .summary {
+    color: var(--dim);
+    max-inline-size: 34ch;
+  }
+
+  .footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    margin-block-start: 1.25rem;
+  }
+
+  .progress {
+    margin: 0;
+    font-size: var(--step--1);
+    color: var(--dim);
+  }
+
+  /* The whole card takes the click, through the course link. */
+  .start::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+  }
+
+  .card :global(.motif) {
+    margin-block-start: 1.6rem;
+  }
+
+  @media (max-width: 34rem) {
+    .card {
+      grid-template-columns: 1fr;
+      padding: 2.4rem 1.5rem 1.75rem;
+    }
+
+    .card :global(.motif) {
+      display: none;
+    }
+  }
+
+  /* The body draws itself around the card as it scrolls into view. */
+  @supports ((animation-timeline: view()) and (animation-range: 0% 100%)) {
+    @media (prefers-reduced-motion: no-preference) {
+      .reveal {
+        animation: coil linear both;
+        animation-timeline: --card;
+        animation-range: entry 15% cover 40%;
+      }
+
+      .head,
+      .food,
+      .tail {
+        animation: appear linear both;
+        animation-timeline: --card;
+        animation-range: entry 5% entry 25%;
+      }
+
+      .tail {
+        animation-range: cover 36% cover 40%;
+      }
+    }
+  }
+
+  @keyframes coil {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+</style>
