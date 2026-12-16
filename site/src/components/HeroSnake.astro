@@ -1,0 +1,248 @@
+---
+// The hero's game board: the autopilot plays until the visitor takes over.
+// The keyboard is only taken while the visitor plays, so arrows keep
+// scrolling the page otherwise.
+---
+
+<figure class="hero-board" data-hero-board>
+  <div class="hud">
+    <span data-who>Autopilot</span>
+    <span>Score <span data-score>0</span></span>
+  </div>
+  <canvas width="480" height="336" role="img" aria-label="A game of Snake on a 20 by 14 board"></canvas>
+  <p class="message" data-message hidden></p>
+  <figcaption class="controls">
+    <button type="button" class="button" data-play>Play it yourself</button>
+    <button type="button" class="button quiet" data-pause>Pause</button>
+    <span class="hint" data-hint>Arrows, WASD or swipe. Esc gives it back.</span>
+  </figcaption>
+</figure>
+
+<script>
+  import { autopilot, newGame, step, turn, type Dir, type Game } from "../lib/snake";
+
+  const WIDTH = 20;
+  const HEIGHT = 14;
+  const TICK_MS = { autopilot: 110, visitor: 130 };
+  const KEYS: Record<string, Dir> = {
+    ArrowUp: "up", w: "up", W: "up",
+    ArrowRight: "right", d: "right", D: "right",
+    ArrowDown: "down", s: "down", S: "down",
+    ArrowLeft: "left", a: "left", A: "left",
+  };
+
+  const root = document.querySelector<HTMLElement>("[data-hero-board]")!;
+  const canvas = root.querySelector("canvas")!;
+  const ctx = canvas.getContext("2d")!;
+  const who = root.querySelector<HTMLElement>("[data-who]")!;
+  const scoreOut = root.querySelector<HTMLElement>("[data-score]")!;
+  const message = root.querySelector<HTMLElement>("[data-message]")!;
+  const playButton = root.querySelector<HTMLButtonElement>("[data-play]")!;
+  const pauseButton = root.querySelector<HTMLButtonElement>("[data-pause]")!;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let game: Game = newGame(WIDTH, HEIGHT, Math.random);
+  let mode: "autopilot" | "visitor" = "autopilot";
+  // With reduced motion nothing moves until the visitor asks for it.
+  let paused = reduceMotion;
+  let onScreen = true;
+  let queued: Dir[] = [];
+  let timer = 0;
+  let restartAt = 0;
+
+  function cell(): number {
+    return canvas.width / WIDTH;
+  }
+
+  function resize(): void {
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    const cssWidth = canvas.getBoundingClientRect().width || 480;
+    canvas.width = Math.round(cssWidth * ratio);
+    canvas.height = Math.round((cssWidth * ratio * HEIGHT) / WIDTH);
+    draw();
+  }
+
+  function draw(): void {
+    const size = cell();
+    ctx.fillStyle = "#191a2e";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#2c2e4e";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 1; x < WIDTH; x++) {
+      ctx.moveTo(Math.round(x * size) + 0.5, 0);
+      ctx.lineTo(Math.round(x * size) + 0.5, canvas.height);
+    }
+    for (let y = 1; y < HEIGHT; y++) {
+      ctx.moveTo(0, Math.round(y * size) + 0.5);
+      ctx.lineTo(canvas.width, Math.round(y * size) + 0.5);
+    }
+    ctx.stroke();
+
+    const pad = size * 0.1;
+    ctx.fillStyle = "#fca50a";
+    ctx.beginPath();
+    ctx.arc((game.food.x + 0.5) * size, (game.food.y + 0.5) * size, size * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+
+    game.body.forEach((part, i) => {
+      ctx.fillStyle = i === 0 ? "#f0e9d6" : "#c4baa0";
+      ctx.beginPath();
+      ctx.roundRect(part.x * size + pad, part.y * size + pad, size - 2 * pad, size - 2 * pad, size * 0.28);
+      ctx.fill();
+    });
+    scoreOut.textContent = String(game.score);
+  }
+
+  function tick(): void {
+    if (paused || !onScreen) return;
+    if (game.over) {
+      if (performance.now() < restartAt) return;
+      giveBack();
+      return;
+    }
+    if (mode === "autopilot") turn(game, autopilot(game));
+    else if (queued.length > 0) turn(game, queued.shift()!);
+    step(game, Math.random);
+    draw();
+    if (game.over) {
+      restartAt = performance.now() + 1500;
+      if (mode === "visitor") showMessage(`Game over: score ${game.score}. The autopilot takes over again.`);
+    }
+  }
+
+  function schedule(): void {
+    clearInterval(timer);
+    timer = window.setInterval(tick, TICK_MS[mode]);
+  }
+
+  function showMessage(text: string): void {
+    message.textContent = text;
+    message.hidden = false;
+  }
+
+  function takeOver(): void {
+    mode = "visitor";
+    paused = false;
+    queued = [];
+    game = newGame(WIDTH, HEIGHT, Math.random);
+    message.hidden = true;
+    who.textContent = "You";
+    root.classList.add("playing");
+    playButton.textContent = "Give it back";
+    pauseButton.textContent = "Pause";
+    canvas.tabIndex = 0;
+    canvas.focus({ preventScroll: true });
+    draw();
+    schedule();
+  }
+
+  function giveBack(): void {
+    mode = "autopilot";
+    queued = [];
+    game = newGame(WIDTH, HEIGHT, Math.random);
+    who.textContent = "Autopilot";
+    root.classList.remove("playing");
+    playButton.textContent = "Play it yourself";
+    canvas.removeAttribute("tabindex");
+    if (reduceMotion) paused = true;
+    pauseButton.textContent = paused ? "Watch it play" : "Pause";
+    draw();
+    schedule();
+  }
+
+  playButton.addEventListener("click", () => (mode === "visitor" ? giveBack() : takeOver()));
+  pauseButton.addEventListener("click", () => {
+    paused = !paused;
+    pauseButton.textContent = paused ? (mode === "autopilot" ? "Watch it play" : "Resume") : "Pause";
+  });
+
+  // Arrow keys belong to the page unless the visitor is playing.
+  document.addEventListener("keydown", (event) => {
+    if (mode !== "visitor") return;
+    if (event.key === "Escape") {
+      giveBack();
+      playButton.focus();
+      return;
+    }
+    const dir = KEYS[event.key];
+    if (!dir) return;
+    event.preventDefault();
+    if (queued.length < 3) queued.push(dir);
+  });
+
+  // Swipes on the board for phones.
+  let start: { x: number; y: number } | null = null;
+  canvas.addEventListener("pointerdown", (event) => (start = { x: event.clientX, y: event.clientY }));
+  canvas.addEventListener("pointerup", (event) => {
+    if (!start || mode !== "visitor") return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    start = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+    queued.push(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up");
+  });
+
+  // No game runs while the board is off screen or the tab is hidden.
+  new IntersectionObserver(([entry]) => (onScreen = entry.isIntersecting)).observe(canvas);
+  document.addEventListener("visibilitychange", () => (onScreen = !document.hidden));
+  new ResizeObserver(resize).observe(canvas);
+
+  if (paused) pauseButton.textContent = "Watch it play";
+  resize();
+  schedule();
+</script>
+
+<style>
+  .hero-board {
+    margin: 0;
+    inline-size: 100%;
+    max-inline-size: 34rem;
+  }
+
+  .hud {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-pixel);
+    font-size: var(--step--1);
+    color: var(--dim);
+    padding: 0 0.25rem 0.5rem;
+  }
+
+  canvas {
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 20 / 14;
+    border-radius: 12px;
+    border: 2px solid var(--grid);
+    touch-action: pan-y;
+  }
+
+  .playing canvas {
+    border-color: var(--amber);
+    touch-action: none;
+  }
+
+  .message {
+    margin: 0.75rem 0 0;
+    color: var(--head);
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-block-start: 1rem;
+  }
+
+  .hint {
+    color: var(--dim);
+    font-size: var(--step--1);
+    display: none;
+  }
+
+  .playing .hint {
+    display: inline;
+  }
+</style>

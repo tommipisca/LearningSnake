@@ -3,6 +3,11 @@
 A step-by-step project to learn PyTorch from scratch by teaching a neural
 network to play Snake with reinforcement learning.
 
+**[LearningSnake Academy](https://tommipisca.github.io/LearningSnake/)** turns
+this project into four guided courses: build the game, learn the basics of
+PyTorch, write the network that plays and then the one that sees the whole
+board. Each course has you write the code yourself, step by step.
+
 ## Stages
 
 1. **The game** – a complete Snake, playable with the keyboard. *(done)*
@@ -127,4 +132,23 @@ watch.py           watch the network play
 lessons/           stand-alone PyTorch lessons
 tests/             automated tests of the game, the agent and the lessons
 docs/lessons/      notes on the concepts of each stage
+site/              the academy website (Astro)
 ```
+
+## The academy site
+
+The site lives in `site/` and is published on GitHub Pages by
+`.github/workflows/pages.yml` at every push to `main` that changes it. It
+needs Node.js 22 or later.
+
+```powershell
+cd site
+npm install
+npm run dev          # http://localhost:4321/LearningSnake/
+npm test             # the site's own tests
+npm run build        # type check and build into site/dist
+npm run check-links  # every link of the build points to a real page
+```
+
+The courses are Markdown files in `site/src/content/steps/<course>/`, one
+per step.
