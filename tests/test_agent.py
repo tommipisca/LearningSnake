@@ -4,6 +4,7 @@ import pytest
 import torch
 
 from agent.actions import Action, to_direction
+from agent.model import QNet, choose_action, load_model, save_model
 from agent.state import STATE_LABELS, STATE_SIZE, get_state
 from snake.game import Direction, SnakeGame
 
@@ -87,3 +88,37 @@ def test_tail_is_not_danger():
     game = SnakeGame(20, 20, seed=0)
     game.load_state([(5, 5), (6, 5), (6, 6), (5, 6)], Direction.LEFT)
     assert state_of(game)["danger_left"] == 0
+
+
+def test_network_scores_every_action():
+    model = QNet()
+    state = get_state(SnakeGame(20, 20, seed=0))
+    assert model(state).shape == (len(Action),)
+
+
+def test_network_works_on_batches():
+    model = QNet()
+    batch = torch.stack([get_state(SnakeGame(20, 20, seed=s)) for s in range(5)])
+    assert batch.shape == (5, STATE_SIZE)
+    assert model(batch).shape == (5, len(Action))
+
+
+def test_choose_action_picks_highest_score():
+    torch.manual_seed(0)
+    model = QNet()
+    state = get_state(SnakeGame(20, 20, seed=0))
+    action = choose_action(model, state)
+    assert isinstance(action, Action)
+    with torch.no_grad():
+        assert action == model(state).argmax().item()
+
+
+def test_saved_network_predicts_the_same(tmp_path):
+    torch.manual_seed(0)
+    model = QNet()
+    path = tmp_path / "model.pt"
+    save_model(model, path)
+    loaded = load_model(path)
+    state = get_state(SnakeGame(20, 20, seed=0))
+    with torch.no_grad():
+        assert torch.equal(model(state), loaded(state))
