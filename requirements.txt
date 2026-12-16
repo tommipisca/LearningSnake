@@ -1,2 +1,4 @@
 pygame-ce
 pytest
+torch
+matplotlib
