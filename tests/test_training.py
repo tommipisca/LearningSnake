@@ -7,9 +7,11 @@ import torch
 
 from agent.actions import Action
 from agent.memory import ReplayMemory, Transition
-from agent.model import QNet
-from agent.state import STATE_SIZE
+from agent.learner import Learner, train
+from agent.model import QNet, choose_action
+from agent.state import STATE_SIZE, get_state
 from agent.trainer import QTrainer
+from snake.game import SnakeGame
 
 
 def make_transition(value: float, done: bool = False) -> Transition:
@@ -83,3 +85,58 @@ def test_train_step_moves_q_value_toward_target():
         loss = trainer.train_step(state, action, reward, state, done)
     assert isinstance(loss, float)
     assert abs(q_value() - 10.0) < before / 10
+
+
+def test_epsilon_decreases_linearly_then_stays():
+    learner = Learner(seed=0, epsilon_start=1.0, epsilon_end=0.01, exploration_games=100)
+    assert learner.epsilon == 1.0
+    learner.games = 50
+    assert learner.epsilon == pytest.approx(0.505)
+    for games in (100, 500):
+        learner.games = games
+        assert learner.epsilon == pytest.approx(0.01)
+
+
+def test_act_explores_when_epsilon_is_high():
+    learner = Learner(seed=0, epsilon_start=1.0)
+    state = get_state(SnakeGame(seed=0))
+    assert {learner.act(state) for _ in range(100)} == set(Action)
+
+
+def test_act_follows_the_network_when_epsilon_is_zero():
+    learner = Learner(seed=0, epsilon_start=0.0, epsilon_end=0.0)
+    state = get_state(SnakeGame(seed=0))
+    assert learner.act(state) == choose_action(learner.model, state)
+
+
+def test_a_finished_game_is_counted_and_restarted():
+    learner = Learner(seed=0)
+    game = SnakeGame(seed=0)
+    steps = 0
+    while learner.games == 0:
+        learner.step(game)
+        steps += 1
+    assert len(learner.scores) == 1
+    assert len(learner.memory) == steps
+    assert not game.done  # already reset for the next game
+
+
+def test_new_record_saves_the_model(tmp_path):
+    path = tmp_path / "best.pt"
+    learner = Learner(seed=0, save_path=path)
+    learner.act = lambda state: Action.STRAIGHT
+    game = SnakeGame(4, 1)  # going straight eats the only food and wins
+    learner.step(game)
+    assert learner.record == 1
+    assert path.exists()
+
+
+def test_train_is_repeatable():
+    assert train(games=3, seed=1) == train(games=3, seed=1)
+
+
+@pytest.mark.slow
+def test_training_improves_the_score():
+    scores = train(games=150, seed=0)
+    first, last = scores[:30], scores[-30:]
+    assert sum(last) / len(last) > sum(first) / len(first) + 5
