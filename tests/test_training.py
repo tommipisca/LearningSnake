@@ -168,3 +168,38 @@ def test_random_moves_are_flagged():
     game = SnakeGame(seed=0)
     learner.step(game)
     assert learner.last_move.random is True
+
+
+def play_games(learner: Learner, game: SnakeGame, games: int) -> None:
+    while learner.games < games:
+        learner.step(game)
+
+
+def test_checkpoint_restores_everything(tmp_path):
+    learner = Learner(seed=0)
+    play_games(learner, SnakeGame(seed=0), 3)
+    path = tmp_path / "model_checkpoint.pt"
+    learner.save_checkpoint(path)
+
+    restored = Learner(seed=1)  # different starting weights
+    restored.load_checkpoint(path)
+    for saved, loaded in zip(learner.model.parameters(), restored.model.parameters()):
+        assert torch.equal(saved, loaded)
+    assert (restored.games, restored.record, restored.scores) == (3, learner.record, learner.scores)
+    assert restored.epsilon == learner.epsilon
+    # Adam's running averages come back too, not only the weights.
+    saved_state = learner.trainer.optimizer.state_dict()["state"][0]["exp_avg"]
+    loaded_state = restored.trainer.optimizer.state_dict()["state"][0]["exp_avg"]
+    assert torch.equal(saved_state, loaded_state)
+
+
+def test_resumed_learner_keeps_counting(tmp_path):
+    learner = Learner(seed=0)
+    play_games(learner, SnakeGame(seed=0), 2)
+    learner.save_checkpoint(tmp_path / "c.pt")
+
+    resumed = Learner(seed=0)
+    resumed.load_checkpoint(tmp_path / "c.pt")
+    play_games(resumed, SnakeGame(seed=0), 3)
+    assert len(resumed.scores) == 3
+    assert resumed.scores[:2] == learner.scores

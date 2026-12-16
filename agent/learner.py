@@ -114,6 +114,40 @@ class Learner:
                 save_model(self.model, self.save_path)
         game.reset()
 
+    def save_checkpoint(self, path: Path) -> None:
+        """Save everything needed to continue training later.
+
+        Unlike the model file (weights only, enough to play), a checkpoint
+        also keeps the optimizer and the statistics. The replay memory is not
+        saved: it is large and refills within a few games.
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(
+            {
+                "model": self.model.state_dict(),
+                # Adam keeps running averages of every weight's gradients;
+                # without them it would restart with clumsy first steps.
+                "optimizer": self.trainer.optimizer.state_dict(),
+                "games": self.games,
+                "record": self.record,
+                "scores": self.scores,
+            },
+            path,
+        )
+
+    def load_checkpoint(self, path: Path) -> None:
+        """Continue from a checkpoint saved by save_checkpoint."""
+        checkpoint = torch.load(path, weights_only=True)
+        self.model.load_state_dict(checkpoint["model"])
+        self.trainer.optimizer.load_state_dict(checkpoint["optimizer"])
+        # The number of games also brings epsilon back where it was, because
+        # epsilon is computed from it: a resumed agent does not explore again.
+        self.games = checkpoint["games"]
+        # With the old record, the best model on disk is only replaced by a
+        # better one, never by the first lucky game of the new run.
+        self.record = checkpoint["record"]
+        self.scores = list(checkpoint["scores"])
+
 
 def train(games: int, seed: int | None = None, save_path: Path | None = None) -> list[int]:
     """Train without a window for a number of games; return every game's score."""

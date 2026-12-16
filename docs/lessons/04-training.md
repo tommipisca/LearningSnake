@@ -57,7 +57,7 @@ uneven from game to game: food positions differ, and the agent still traps
 itself because it only sees one cell around its head.
 
 The best network is saved at every new record, so stopping early never
-loses it. The chart of all scores is saved next to it as `scores.png`.
+loses it. The chart of all scores is saved next to it as `model_scores.png`.
 
 ## Reading the network view
 

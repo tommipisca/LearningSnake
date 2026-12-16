@@ -9,6 +9,7 @@ network to play Snake with reinforcement learning.
 2. **PyTorch basics** – tensors, gradients and a tiny network, apart from the game. *(done)*
 3. **The network looks at the game** – turning the game state into numbers and choosing a move. *(done)*
 4. **Training** – rewards, Deep Q-Learning and a live view of the network learning. *(done)*
+   - **4b. Resuming** – checkpoints, to continue a training where it stopped. *(done)*
 5. **Advanced** – a convolutional network that sees the whole grid.
 
 Notes on the concepts of each stage are in [docs/lessons](docs/lessons).
@@ -49,12 +50,18 @@ Lesson 4 saves its model and chart in `runs/` (not tracked by git).
 python train.py
 python train.py --games 500 --seed 1 --out runs/model.pt
 python train.py --no-window
+python train.py --resume --games 200
 ```
 
 The window shows the game, the network deciding each move and the scores
 so far. V switches between full-speed training and watching the network
 play; Esc stops. The best network is saved at every new record
-(`runs/model.pt`), with a chart of all scores (`runs/scores.png`).
+(`runs/model.pt`), with a chart of all scores (`runs/model_scores.png`).
+
+`--resume` continues the training of `--out` from where it stopped, saved in
+`runs/model_checkpoint.pt`; `--games` then counts the games to add. To keep
+a trained network safe, a new run never overwrites an existing model: start
+a fresh one under another name with `--out`.
 
 ## Watch the network play
 

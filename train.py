@@ -3,11 +3,16 @@
     python train.py                  300 games, with the training window
     python train.py --games 500 --seed 1 --out runs/model.pt
     python train.py --no-window      no window, progress printed instead
+    python train.py --resume         300 more games for runs/model.pt
 
 In the window, V switches between full-speed training and watching the
 network play at a visible speed. Training is the same either way: only
 the speed and the drawing change. Esc stops (the best network is saved
 at every new record, so nothing is lost).
+
+Next to the model file (runs/model.pt) the run leaves a checkpoint
+(runs/model_checkpoint.pt), used by --resume, and a chart of every score
+(runs/model_scores.png).
 """
 
 import argparse
@@ -25,11 +30,42 @@ FAST_FRAME = 0.2  # seconds of training between redraws at full speed
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train the Snake agent.")
-    parser.add_argument("--games", type=int, default=300, help="games to play (default 300)")
+    parser.add_argument("--games", type=int, default=300, help="games to play in this run (default 300)")
     parser.add_argument("--seed", type=int, default=None, help="seed for a repeatable run")
     parser.add_argument("--out", type=Path, default=Path("runs/model.pt"), help="best model file")
     parser.add_argument("--no-window", action="store_true", help="train without a window")
+    parser.add_argument("--resume", action="store_true", help="continue the training of --out")
     return parser.parse_args()
+
+
+def checkpoint_path(out: Path) -> Path:
+    """runs/model.pt -> runs/model_checkpoint.pt"""
+    return out.with_name(f"{out.stem}_checkpoint.pt")
+
+
+def chart_path(out: Path) -> Path:
+    """runs/model.pt -> runs/model_scores.png"""
+    return out.with_name(f"{out.stem}_scores.png")
+
+
+def prepare_learner(out: Path, resume: bool, seed: int | None) -> Learner:
+    """A new learner, or one that continues from the checkpoint of out.
+
+    A new run never replaces an existing model: hours of training would be
+    lost at the first game that scores a point.
+    """
+    checkpoint = checkpoint_path(out)
+    learner = Learner(seed=seed, save_path=out)
+    if resume:
+        if not checkpoint.exists():
+            raise SystemExit(f"There is no checkpoint at {checkpoint}: train without --resume first.")
+        learner.load_checkpoint(checkpoint)
+    elif out.exists() or checkpoint.exists():
+        raise SystemExit(
+            f"{out} already exists. Continue its training with --resume, "
+            "or train a new network with --out and another file name."
+        )
+    return learner
 
 
 def save_chart(scores: list[int], path: Path) -> None:
@@ -126,20 +162,30 @@ def train_with_window(learner: Learner, game: SnakeGame, total_games: int) -> No
 
 def main() -> None:
     args = parse_args()
-    learner = Learner(seed=args.seed, save_path=args.out)
+    learner = prepare_learner(args.out, args.resume, args.seed)
     game = SnakeGame(seed=args.seed)
+    # --games counts the games of this run, on top of any already played.
+    total_games = learner.games + args.games
+    if learner.games:
+        print(f"continuing after {learner.games} games (record {learner.record})")
 
-    if args.no_window:
-        train_without_window(learner, game, args.games)
-    else:
-        train_with_window(learner, game, args.games)
+    try:
+        if args.no_window:
+            train_without_window(learner, game, total_games)
+        else:
+            train_with_window(learner, game, total_games)
+    finally:
+        # finally runs however the training ends: finished, Esc, window
+        # closed or Ctrl+C. Nothing is saved if not even one game ended.
+        if learner.scores:
+            learner.save_checkpoint(checkpoint_path(args.out))
+            save_chart(learner.scores, chart_path(args.out))
 
     if learner.scores:
-        chart_path = args.out.with_name("scores.png")
-        save_chart(learner.scores, chart_path)
         print(f"{learner.games} games, record {learner.record}")
-        print(f"best model: {args.out}   chart: {chart_path}")
-        print(f"watch it play: python watch.py --model {args.out}")
+        print(f"best model: {args.out}   chart: {chart_path(args.out)}")
+        print(f"watch it play:  python watch.py --model {args.out}")
+        print(f"train it more:  python train.py --resume --out {args.out}")
 
 
 if __name__ == "__main__":
