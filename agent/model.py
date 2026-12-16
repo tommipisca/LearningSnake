@@ -61,14 +61,15 @@ class ConvQNet(nn.Module):
     The first layer learns 16 filters for simple local patterns (a wall
     just ahead, food next to the head); the next layers combine them into
     larger ones. stride=2 moves the filter two cells at a time, halving the
-    picture: 22x22 -> 11x11 -> 6x6 on a 20x20 board.
+    picture: 12x12 -> 6x6 -> 3x3 on a 10x10 board.
     """
 
     name = "cnn"
 
-    def __init__(self, board_size: int = 20) -> None:
+    def __init__(self, width: int = 10, height: int = 10) -> None:
         super().__init__()
-        self.board_size = board_size
+        self.width = width
+        self.height = height
         self.convs = nn.Sequential(
             nn.Conv2d(CHANNELS, 16, kernel_size=3, padding=1),
             nn.ReLU(),
@@ -79,7 +80,7 @@ class ConvQNet(nn.Module):
         )
         # How many numbers come out of the convolutions? Easiest to find out
         # by passing an empty picture through them once.
-        side = grid_side(board_size)
+        side = grid_side(width, height)
         with torch.no_grad():
             flat_size = self.convs(torch.zeros(CHANNELS, side, side)).numel()
         self.head = nn.Sequential(
@@ -101,15 +102,15 @@ class ConvQNet(nn.Module):
         return self.head(features.flatten(start_dim=-3))
 
     def config(self) -> dict:
-        return {"net": self.name, "board_size": self.board_size}
+        return {"net": self.name, "width": self.width, "height": self.height}
 
 
-def build_net(net: str, board_size: int = 20) -> nn.Module:
-    """A new, untrained network by name: "mlp" or "cnn"."""
+def build_net(net: str, width: int = 20, height: int = 20) -> nn.Module:
+    """A new, untrained network by name, "mlp" or "cnn", for a board of this size."""
     if net == "mlp":
-        return QNet()
+        return QNet()  # 11 numbers, whatever the size of the board
     if net == "cnn":
-        return ConvQNet(board_size)
+        return ConvQNet(width, height)
     raise ValueError(f"unknown network {net!r}: choose one of {NETS}")
 
 
@@ -138,7 +139,9 @@ def load_model(path: Path) -> QNet | ConvQNet:
     if config["net"] == "mlp":
         model = QNet(config.get("hidden_size", 256))
     else:
-        model = ConvQNet(config["board_size"])
+        if "board_size" in config:  # stage 5 files: square boards only
+            config["width"] = config["height"] = config["board_size"]
+        model = ConvQNet(config["width"], config["height"])
     model.load_state_dict(saved["weights"])
     model.eval()
     return model

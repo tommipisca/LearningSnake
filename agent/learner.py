@@ -19,7 +19,7 @@ from agent.trainer import QTrainer
 from snake.game import SnakeGame, StepResult
 
 # Checkpoints from before stage 5 have no config: they are all of this kind.
-OLD_CONFIG = {"net": "mlp", "board_size": 20}
+OLD_CONFIG = {"net": "mlp", "width": 20, "height": 20}
 # Learning starts only when the memory holds this many moves, so the first
 # batches are not made of the same few moves over and over.
 REPLAY_START = 1000
@@ -59,7 +59,8 @@ class Learner:
         self,
         seed: int | None = None,
         net: str = "mlp",
-        board_size: int = 20,
+        width: int = 20,
+        height: int = 20,
         memory_size: int | None = None,
         batch_size: int | None = None,
         lr: float | None = None,
@@ -74,8 +75,9 @@ class Learner:
             torch.manual_seed(seed)  # the network's starting weights
         self.rng = random.Random(seed)  # random moves and memory samples
         self.net = net
-        self.board_size = board_size
-        self.model = build_net(net, board_size)
+        self.width = width
+        self.height = height
+        self.model = build_net(net, width, height)
         recipe = RECIPES[net]
         self.replay_every_step = recipe.replay_every_step
         self.memory = ReplayMemory(memory_size or recipe.memory_size)
@@ -164,6 +166,10 @@ class Learner:
                 save_model(self.model, self.save_path)
         game.reset()
 
+    def config(self) -> dict:
+        """Which network, for which board: what a checkpoint must match."""
+        return {"net": self.net, "width": self.width, "height": self.height}
+
     def save_checkpoint(self, path: Path) -> None:
         """Save everything needed to continue training later.
 
@@ -174,7 +180,7 @@ class Learner:
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(
             {
-                "config": {"net": self.net, "board_size": self.board_size},
+                "config": self.config(),
                 "model": self.model.state_dict(),
                 # Adam keeps running averages of every weight's gradients;
                 # without them it would restart with clumsy first steps.
@@ -193,15 +199,15 @@ class Learner:
         options are the other arguments of Learner (seed, save_path, ...).
         """
         checkpoint = torch.load(path, weights_only=True)
-        learner = cls(**checkpoint.get("config", OLD_CONFIG), **options)
+        learner = cls(**read_config(checkpoint), **options)
         learner._restore(checkpoint)
         return learner
 
     def load_checkpoint(self, path: Path) -> None:
         """Continue from a checkpoint saved by save_checkpoint."""
         checkpoint = torch.load(path, weights_only=True)
-        if checkpoint.get("config", OLD_CONFIG) != {"net": self.net, "board_size": self.board_size}:
-            raise ValueError(f"the checkpoint is for another network: {checkpoint.get('config')}")
+        if read_config(checkpoint) != self.config():
+            raise ValueError(f"the checkpoint is for another network: {read_config(checkpoint)}")
         self._restore(checkpoint)
 
     def _restore(self, checkpoint: dict) -> None:
@@ -216,6 +222,14 @@ class Learner:
         # better one, never by the first lucky game of the new run.
         self.record = checkpoint["record"]
         self.scores = list(checkpoint["scores"])
+
+
+def read_config(checkpoint: dict) -> dict:
+    """The config of a checkpoint, also from files of earlier stages."""
+    config = dict(checkpoint.get("config", OLD_CONFIG))
+    if "board_size" in config:  # stage 5 checkpoints: square boards only
+        config["width"] = config["height"] = config.pop("board_size")
+    return config
 
 
 def train(games: int, seed: int | None = None, save_path: Path | None = None) -> list[int]:

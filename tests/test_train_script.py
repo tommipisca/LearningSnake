@@ -40,8 +40,8 @@ def test_fresh_run_starts_from_zero(tmp_path):
 
 
 def test_fresh_run_builds_the_chosen_net(tmp_path):
-    learner = prepare_learner(tmp_path / "cnn.pt", resume=False, seed=0, net="cnn", size=8)
-    assert (learner.net, learner.board_size) == ("cnn", 8)
+    learner = prepare_learner(tmp_path / "cnn.pt", resume=False, seed=0, net="cnn", size=(8, 6))
+    assert (learner.net, learner.width, learner.height) == ("cnn", 8, 6)
 
 
 def test_resume_refuses_another_net(tmp_path):
@@ -75,3 +75,9 @@ def test_games_goal(played, games, total, goal):
 def test_games_and_total_cannot_go_together():
     with pytest.raises(SystemExit):
         parse_args(["--games", "10", "--total", "100"])
+
+
+def test_size_option_gives_width_and_height():
+    assert parse_args(["--size", "12"]).size == (12, 12)
+    assert parse_args(["--size", "30", "15"]).size == (30, 15)
+    assert parse_args([]).size is None

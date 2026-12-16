@@ -17,12 +17,22 @@ import pygame
 from agent.introspect import ConvSnapshot, NetworkSnapshot
 from agent.learner import LastMove
 from snake.game import SnakeGame
-from snake.render import BACKGROUND, DIM_TEXT, FOOD, GRID_LINE, SNAKE_HEAD, TEXT, Renderer
+from snake.render import (
+    BACKGROUND,
+    DIM_TEXT,
+    FOOD,
+    GRID_LINE,
+    HUD_HEIGHT,
+    SNAKE_HEAD,
+    TEXT,
+    Renderer,
+    default_cell_size,
+)
 from viz.conv_view import CONV_WIDTH, ConvView
 from viz.network_view import NetworkView, heat
 
-BOARD_PIXELS = 440  # the board keeps about this size, whatever its number of cells
 NETWORK_WIDTH = 660
+PANEL_MIN_HEIGHT = 480  # the network views need this much, even next to a wide, low board
 STRIP_HEIGHT = 150
 STRIP_BACKGROUND = (32, 33, 58)
 SCORE_LINE = (88, 90, 130)
@@ -60,16 +70,18 @@ class TrainingWindow(Renderer):
     def __init__(self, game: SnakeGame, batch_size: int | None, net: str = "mlp") -> None:
         # Each network has its own view, of its own width.
         view_class, view_width = (ConvView, CONV_WIDTH) if net == "cnn" else (NetworkView, NETWORK_WIDTH)
-        cell_size = BOARD_PIXELS // max(game.width, game.height)
-        super().__init__(game, cell_size, extra_width=view_width, extra_height=STRIP_HEIGHT)
-        board = self.board_rect
+        cell_size = default_cell_size(game.width, game.height)
+        board_height = game.height * cell_size + HUD_HEIGHT
+        panel_height = max(board_height, PANEL_MIN_HEIGHT)
+        extra_height = panel_height - board_height + STRIP_HEIGHT
+        super().__init__(game, cell_size, extra_width=view_width, extra_height=extra_height)
         self.network_view = view_class(
-            pygame.Rect(board.right, 0, view_width, board.height),
+            pygame.Rect(self.board_rect.right, 0, view_width, panel_height),
             self.font,
             self.small_font,
             batch_size,
         )
-        self.strip_rect = pygame.Rect(0, board.bottom, self.screen.get_width(), STRIP_HEIGHT)
+        self.strip_rect = pygame.Rect(0, panel_height, self.screen.get_width(), STRIP_HEIGHT)
         self.stats: TrainingStats | None = None
         self.snapshot: NetworkSnapshot | ConvSnapshot | None = None
         self.last_move: LastMove | None = None

@@ -29,9 +29,16 @@ pip install -r requirements.txt
 
 ```powershell
 python play.py
+python play.py --size 15
+python play.py --size 30 15
 ```
 
 Arrows or WASD to steer, R to restart, Esc to quit.
+
+`--size` works the same in `play.py`, `train.py` and `watch.py`: one number
+for a square board (`--size 15` is 15x15), two for width and height
+(`--size 30 15` is 30 cells wide and 15 high). Each side needs at least 4
+cells.
 
 ## Lessons
 
@@ -75,7 +82,7 @@ python train.py --net cnn --out runs/cnn.pt   # the whole grid, as a picture (10
 ```
 
 The convolutional network learns more slowly, so its board is 10x10 unless
-`--size` says otherwise.
+`--size` says otherwise, for example `--size 12 8`.
 
 ## Watch the network play
 
@@ -86,7 +93,8 @@ python watch.py --model runs/cnn.pt
 ```
 
 A model file remembers which network it holds and, for the convolutional
-one, the board size. Without `--model` the network is untrained and plays
+one, the board size. The small network sees the same 11 numbers on any
+board, so `--size` lets it play on a board other than the one it learned on. Without `--model` the network is untrained and plays
 badly (`--net cnn` for an untrained convolutional one). R to restart, Esc to quit.
 
 ## Tests
@@ -102,6 +110,7 @@ pytest -m slow    # real trainings of both networks, about five minutes
 snake/game.py      game rules and state, no graphics
 snake/controls.py  buffering of keyboard turns
 snake/render.py    drawing with pygame
+snake/cli.py       the --size option
 play.py            keyboard play
 agent/actions.py   the three relative moves
 agent/state.py     the game as 11 numbers

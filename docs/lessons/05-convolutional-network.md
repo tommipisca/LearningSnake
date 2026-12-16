@@ -34,7 +34,12 @@ green, blue), but here each channel has its own meaning:
 | 2 food | the food |
 
 - **Walls.** A border of wall cells goes all around, so the walls are part
-  of the picture: `side` is the board size plus 2.
+  of the picture.
+- **Always square.** A rectangular board (for example `--size 12 8`) sits
+  in the top-left corner of a square picture, and the space left over is
+  wall. A square keeps its shape when it is turned; a 12x8 rectangle would
+  become 8x12, and the network needs pictures of one fixed size. The side
+  of the picture is the longer side of the board plus 2.
 - **Turned to head up.** The picture is rotated with `torch.rot90` so the
   snake always heads up. The moves are relative (straight, right, left), so
   "straight" is then always up and "right" always right. Without the turn,
@@ -155,9 +160,11 @@ thread and a run on 16 threads drift apart and end with different scores.
 ## Model files
 
 A model file now stores which network it holds next to its weights:
-`{"config": {"net": "cnn", "board_size": 10}, "weights": ...}`.
+`{"config": {"net": "cnn", "width": 10, "height": 10}, "weights": ...}`.
 `load_model` rebuilds the right network, so `watch.py` needs only
-`--model`. Files from stages 3 and 4, with weights only, still load as
+`--model`. A convolutional network plays only on the board it learned on.
+The small network sees 11 numbers that mean the same on any board, so it
+can also play on another size. Files from stages 3 and 4, with weights only, still load as
 "mlp". Checkpoints remember the network too: `--resume` continues with the
 right one.
 

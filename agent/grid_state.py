@@ -4,8 +4,11 @@ The picture has 3 channels, like the red, green and blue of a photo, but
 each with its own meaning: obstacles, the head, the food. A cell is 1 where
 the thing is and 0 elsewhere.
 
-Two details make the picture easier to learn from:
+Three details make the picture easier to learn from:
 - A border of wall cells all around, so the network sees the walls.
+- The picture is always square: a rectangular board sits in its top-left
+  corner and the space left over is wall. A square keeps its shape when
+  turned, so the network always gets pictures of the same size.
 - The picture is turned so the snake always heads up. "Straight" is then
   always up, "turn right" always right: the network does not have to learn
   every situation four times, once per heading.
@@ -19,9 +22,9 @@ OBSTACLE, HEAD, FOOD = 0, 1, 2  # channel numbers
 CHANNELS = 3
 
 
-def grid_side(board_size: int) -> int:
-    """Side of the picture: the board plus one wall cell on each side."""
-    return board_size + 2
+def grid_side(width: int, height: int) -> int:
+    """Side of the square picture: the longer side of the board plus one wall cell on each side."""
+    return max(width, height) + 2
 
 
 def get_grid_state(game: SnakeGame) -> torch.Tensor:
@@ -30,16 +33,14 @@ def get_grid_state(game: SnakeGame) -> torch.Tensor:
     uint8 (one byte per cell) instead of float32 (four bytes) keeps the
     replay memory four times smaller; the network converts to floats.
     """
-    if game.width != game.height:
-        raise ValueError("the grid state needs a square board, so it can be turned")
-    side = grid_side(game.width)
+    side = grid_side(game.width, game.height)
     grid = torch.zeros(CHANNELS, side, side, dtype=torch.uint8)
 
-    # Walls: the first and last row and column.
-    grid[OBSTACLE, 0, :] = grid[OBSTACLE, -1, :] = 1
-    grid[OBSTACLE, :, 0] = grid[OBSTACLE, :, -1] = 1
-    # A tensor is indexed [channel, row, column], and row = y, column = x;
-    # every position moves by one because of the wall border.
+    # Wall everywhere, then the board cleared out of it. A tensor is indexed
+    # [channel, row, column], and row = y, column = x; every position moves
+    # by one because of the wall border.
+    grid[OBSTACLE] = 1
+    grid[OBSTACLE, 1 : game.height + 1, 1 : game.width + 1] = 0
     head, *body = game.snake
     for x, y in body[:-1]:  # the tail leaves its cell in the next step
         grid[OBSTACLE, y + 1, x + 1] = 1

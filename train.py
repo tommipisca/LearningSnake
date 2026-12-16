@@ -26,6 +26,7 @@ import torch
 from agent.introspect import snapshot
 from agent.learner import Learner
 from agent.model import DEFAULT_BOARD_SIZE, NETS
+from snake.cli import add_size_option, read_size
 from snake.game import SnakeGame
 
 WATCH_SPEED = 15  # steps per second while watching
@@ -49,8 +50,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-window", action="store_true", help="train without a window")
     parser.add_argument("--resume", action="store_true", help="continue the training of --out")
     parser.add_argument("--net", choices=NETS, help="mlp: 11 numbers (default); cnn: the whole grid")
-    parser.add_argument("--size", type=int, help="side of the board in cells (default: 20 for mlp, 10 for cnn)")
-    return parser.parse_args(argv)
+    add_size_option(parser, default="20 for mlp, 10 for cnn")
+    args = parser.parse_args(argv)
+    args.size = read_size(parser, args.size)  # (width, height) or None
+    return args
 
 
 def should_resume(out: Path, resume: bool, total: int | None) -> bool:
@@ -77,7 +80,11 @@ def chart_path(out: Path) -> Path:
 
 
 def prepare_learner(
-    out: Path, resume: bool, seed: int | None, net: str | None = None, size: int | None = None
+    out: Path,
+    resume: bool,
+    seed: int | None,
+    net: str | None = None,
+    size: tuple[int, int] | None = None,
 ) -> Learner:
     """A new learner, or one that continues from the checkpoint of out.
 
@@ -90,10 +97,10 @@ def prepare_learner(
         if not checkpoint.exists():
             raise SystemExit(f"There is no checkpoint at {checkpoint}: train without --resume first.")
         learner = Learner.from_checkpoint(checkpoint, seed=seed, save_path=out)
-        if net not in (None, learner.net) or size not in (None, learner.board_size):
+        if net not in (None, learner.net) or size not in (None, (learner.width, learner.height)):
             raise SystemExit(
-                f"{out} is a {learner.net} network for a {learner.board_size}x"
-                f"{learner.board_size} board: leave out --net and --size to continue it."
+                f"{out} is a {learner.net} network for a {learner.width}x{learner.height} "
+                "board: leave out --net and --size to continue it."
             )
         return learner
     if out.exists() or checkpoint.exists():
@@ -102,7 +109,9 @@ def prepare_learner(
             "or train a new network with --out and another file name."
         )
     net = net or "mlp"
-    return Learner(seed=seed, net=net, board_size=size or DEFAULT_BOARD_SIZE[net], save_path=out)
+    side = DEFAULT_BOARD_SIZE[net]
+    width, height = size or (side, side)
+    return Learner(seed=seed, net=net, width=width, height=height, save_path=out)
 
 
 def save_chart(scores: list[int], path: Path) -> None:
@@ -210,7 +219,7 @@ def main() -> None:
     if learner.games >= total_games:
         print(f"{args.out} has already played {learner.games} games: nothing to do")
         return
-    game = SnakeGame(learner.board_size, learner.board_size, seed=args.seed)
+    game = SnakeGame(learner.width, learner.height, seed=args.seed)
     if learner.games:
         print(f"continuing after {learner.games} games (record {learner.record})")
 

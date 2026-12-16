@@ -1,7 +1,15 @@
-"""Play Snake with the keyboard: arrows or WASD, R to restart, Esc to quit."""
+"""Play Snake with the keyboard: arrows or WASD, R to restart, Esc to quit.
+
+    python play.py               a 20 x 20 board
+    python play.py --size 15     a 15 x 15 board
+    python play.py --size 30 15  30 cells wide, 15 high
+"""
+
+import argparse
 
 import pygame
 
+from snake.cli import add_size_option, read_size
 from snake.controls import TurnQueue
 from snake.game import Direction, SnakeGame
 from snake.render import Renderer
@@ -20,8 +28,15 @@ KEY_TO_DIRECTION = {
 }
 
 
+def parse_size() -> tuple[int, int]:
+    parser = argparse.ArgumentParser(description="Play Snake with the keyboard.")
+    add_size_option(parser)
+    return read_size(parser, parser.parse_args().size) or (20, 20)
+
+
 def main() -> None:
-    game = SnakeGame()
+    width, height = parse_size()
+    game = SnakeGame(width, height)
     renderer = Renderer(game)
     clock = pygame.time.Clock()
     turns = TurnQueue()

@@ -15,6 +15,12 @@ DIM_TEXT = (138, 140, 170)
 OVERLAY = (0, 0, 0, 160)  # the 4th value is transparency (alpha)
 
 HUD_HEIGHT = 40  # space above the grid for the score
+BOARD_PIXELS = 440  # the longer side of the board, whatever its number of cells
+
+
+def default_cell_size(width: int, height: int) -> int:
+    """Cell size that gives the board about BOARD_PIXELS on its longer side."""
+    return max(4, BOARD_PIXELS // max(width, height))
 
 
 def load_font(size: int) -> pygame.font.Font:
@@ -31,11 +37,16 @@ class Renderer:
     """
 
     def __init__(
-        self, game: SnakeGame, cell_size: int = 25, extra_width: int = 0, extra_height: int = 0
+        self,
+        game: SnakeGame,
+        cell_size: int | None = None,
+        extra_width: int = 0,
+        extra_height: int = 0,
     ) -> None:
         pygame.init()
         self.game = game
-        self.cell_size = cell_size
+        self.cell_size = cell_size or default_cell_size(game.width, game.height)
+        cell_size = self.cell_size
         self.board_rect = pygame.Rect(
             0, 0, game.width * cell_size, game.height * cell_size + HUD_HEIGHT
         )
