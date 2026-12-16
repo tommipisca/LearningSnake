@@ -14,13 +14,14 @@ from typing import NamedTuple
 
 import pygame
 
-from agent.introspect import NetworkSnapshot
+from agent.introspect import ConvSnapshot, NetworkSnapshot
 from agent.learner import LastMove
 from snake.game import SnakeGame
 from snake.render import BACKGROUND, DIM_TEXT, FOOD, GRID_LINE, SNAKE_HEAD, TEXT, Renderer
+from viz.conv_view import CONV_WIDTH, ConvView
 from viz.network_view import NetworkView, heat
 
-CELL_SIZE = 22
+BOARD_PIXELS = 440  # the board keeps about this size, whatever its number of cells
 NETWORK_WIDTH = 660
 STRIP_HEIGHT = 150
 STRIP_BACKGROUND = (32, 33, 58)
@@ -56,24 +57,27 @@ def moving_average(values: Sequence[float], window: int) -> list[float]:
 
 
 class TrainingWindow(Renderer):
-    def __init__(self, game: SnakeGame, batch_size: int) -> None:
-        super().__init__(game, CELL_SIZE, extra_width=NETWORK_WIDTH, extra_height=STRIP_HEIGHT)
+    def __init__(self, game: SnakeGame, batch_size: int | None, net: str = "mlp") -> None:
+        # Each network has its own view, of its own width.
+        view_class, view_width = (ConvView, CONV_WIDTH) if net == "cnn" else (NetworkView, NETWORK_WIDTH)
+        cell_size = BOARD_PIXELS // max(game.width, game.height)
+        super().__init__(game, cell_size, extra_width=view_width, extra_height=STRIP_HEIGHT)
         board = self.board_rect
-        self.network_view = NetworkView(
-            pygame.Rect(board.right, 0, NETWORK_WIDTH, board.height),
+        self.network_view = view_class(
+            pygame.Rect(board.right, 0, view_width, board.height),
             self.font,
             self.small_font,
             batch_size,
         )
         self.strip_rect = pygame.Rect(0, board.bottom, self.screen.get_width(), STRIP_HEIGHT)
         self.stats: TrainingStats | None = None
-        self.snapshot: NetworkSnapshot | None = None
+        self.snapshot: NetworkSnapshot | ConvSnapshot | None = None
         self.last_move: LastMove | None = None
         self._move_flash_at = 0.0
         self._batch_flash_at = 0.0
         self._games_seen = 0
 
-    def show(self, stats: TrainingStats, snap: NetworkSnapshot, last_move: LastMove | None) -> None:
+    def show(self, stats: TrainingStats, snap: NetworkSnapshot | ConvSnapshot, last_move: LastMove | None) -> None:
         """Draw a frame with the latest numbers, starting flashes when something was learned."""
         now = time.perf_counter()
         # Flashes only while watching: at full speed the agent learns
@@ -81,7 +85,9 @@ class TrainingWindow(Renderer):
         if stats.watching:
             if last_move is not None and last_move is not self.last_move:
                 self._move_flash_at = now
-            if stats.games > self._games_seen:
+            # Only a learner that learns from a batch at the end of a game
+            # has a batch_size here; the classic DQN learns at every step.
+            if stats.games > self._games_seen and self.network_view.batch_size:
                 self._batch_flash_at = now
         self._games_seen = stats.games
         self.stats, self.snapshot, self.last_move = stats, snap, last_move

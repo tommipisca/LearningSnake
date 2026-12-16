@@ -135,6 +135,9 @@ class FixedPolicy(nn.Module):
         self.q_values = torch.zeros(len(Action))
         self.q_values[action] = 1.0
 
+    def observe(self, game: SnakeGame) -> torch.Tensor:
+        return get_state(game)
+
     def forward(self, state: torch.Tensor) -> torch.Tensor:
         return self.q_values
 

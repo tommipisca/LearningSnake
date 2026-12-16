@@ -1,7 +1,11 @@
 """Watch the network play Snake in a window.
 
     python watch.py                      an untrained network (random moves)
+    python watch.py --net cnn            an untrained convolutional network
     python watch.py --model runs/x.pt    a network saved by training
+
+A saved model file knows which network it holds, and the convolutional
+network also knows its board size: no need to repeat them.
 
 R restarts, Esc quits.
 """
@@ -12,10 +16,11 @@ from pathlib import Path
 import pygame
 import torch
 
-from agent.model import QNet, load_model
+from agent.model import DEFAULT_BOARD_SIZE, NETS, ConvQNet, build_net, load_model
 from agent.play import play_step
 from snake.game import SnakeGame
 from snake.render import Renderer
+from viz.training_window import BOARD_PIXELS
 
 
 def parse_args() -> argparse.Namespace:
@@ -23,6 +28,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model", type=Path, help="saved network to load (default: untrained)")
     parser.add_argument("--seed", type=int, default=None, help="seed for the food positions")
     parser.add_argument("--speed", type=int, default=10, help="steps per second")
+    parser.add_argument("--net", choices=NETS, default="mlp", help="network to build without --model")
+    parser.add_argument("--size", type=int, help="side of the board (default: 20 for mlp, 10 for cnn)")
     return parser.parse_args()
 
 
@@ -33,11 +40,13 @@ def main() -> None:
         print(f"loaded {args.model}")
     else:
         torch.manual_seed(0)
-        model = QNet()
-        print("no --model given: watching an untrained network")
+        model = build_net(args.net, args.size or DEFAULT_BOARD_SIZE[args.net])
+        print(f"no --model given: watching an untrained {args.net} network")
 
-    game = SnakeGame(seed=args.seed)
-    renderer = Renderer(game)
+    # The convolutional network only works on the board size it learned on.
+    size = model.board_size if isinstance(model, ConvQNet) else args.size or DEFAULT_BOARD_SIZE["mlp"]
+    game = SnakeGame(size, size, seed=args.seed)
+    renderer = Renderer(game, cell_size=BOARD_PIXELS // size)
     clock = pygame.time.Clock()
 
     running = True

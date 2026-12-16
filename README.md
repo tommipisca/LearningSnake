@@ -10,7 +10,7 @@ network to play Snake with reinforcement learning.
 3. **The network looks at the game** – turning the game state into numbers and choosing a move. *(done)*
 4. **Training** – rewards, Deep Q-Learning and a live view of the network learning. *(done)*
    - **4b. Resuming** – checkpoints, to continue a training where it stopped. *(done)*
-5. **Advanced** – a convolutional network that sees the whole grid.
+5. **Advanced** – a convolutional network that sees the whole grid, selectable with `--net cnn`. *(done)*
 
 Notes on the concepts of each stage are in [docs/lessons](docs/lessons).
 
@@ -63,20 +63,33 @@ play; Esc stops. The best network is saved at every new record
 a trained network safe, a new run never overwrites an existing model: start
 a fresh one under another name with `--out`.
 
+Two networks can be trained, each seeing the game its own way:
+
+```powershell
+python train.py --net mlp                     # 11 numbers (the default)
+python train.py --net cnn --out runs/cnn.pt   # the whole grid, as a picture (10x10)
+```
+
+The convolutional network learns more slowly, so its board is 10x10 unless
+`--size` says otherwise.
+
 ## Watch the network play
 
 ```powershell
 python watch.py --model runs/model.pt
 python watch.py --model runs/model.pt --seed 1 --speed 20
+python watch.py --model runs/cnn.pt
 ```
 
-Without `--model` the network is untrained and plays badly. R to restart, Esc to quit.
+A model file remembers which network it holds and, for the convolutional
+one, the board size. Without `--model` the network is untrained and plays
+badly (`--net cnn` for an untrained convolutional one). R to restart, Esc to quit.
 
 ## Tests
 
 ```powershell
 pytest            # fast tests
-pytest -m slow    # a real 150-game training, about a minute
+pytest -m slow    # real trainings of both networks, about five minutes
 ```
 
 ## Project layout
@@ -88,13 +101,14 @@ snake/render.py    drawing with pygame
 play.py            keyboard play
 agent/actions.py   the three relative moves
 agent/state.py     the game as 11 numbers
-agent/model.py     the Q-network
+agent/grid_state.py  the game as a picture, for the convolutional network
+agent/model.py     the two Q-networks
 agent/play.py      the network playing without a window
 agent/memory.py    replay memory of past moves
 agent/trainer.py   one Q-learning step
 agent/learner.py   the agent that explores, plays and learns
 agent/introspect.py  the network's inner values, for drawing
-viz/               the training window and the network view
+viz/               the training window and the views of the two networks
 train.py           train the network
 watch.py           watch the network play
 lessons/           stand-alone PyTorch lessons

@@ -4,6 +4,7 @@
     python train.py --games 500 --seed 1 --out runs/model.pt
     python train.py --no-window      no window, progress printed instead
     python train.py --resume         300 more games for runs/model.pt
+    python train.py --net cnn --out runs/cnn.pt   the convolutional network, 10x10 board
 
 In the window, V switches between full-speed training and watching the
 network play at a visible speed. Training is the same either way: only
@@ -19,9 +20,11 @@ import argparse
 import time
 from pathlib import Path
 
+import torch
+
 from agent.introspect import snapshot
 from agent.learner import Learner
-from agent.state import get_state
+from agent.model import DEFAULT_BOARD_SIZE, NETS
 from snake.game import SnakeGame
 
 WATCH_SPEED = 15  # steps per second while watching
@@ -35,6 +38,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--out", type=Path, default=Path("runs/model.pt"), help="best model file")
     parser.add_argument("--no-window", action="store_true", help="train without a window")
     parser.add_argument("--resume", action="store_true", help="continue the training of --out")
+    parser.add_argument("--net", choices=NETS, help="mlp: 11 numbers (default); cnn: the whole grid")
+    parser.add_argument("--size", type=int, help="side of the board in cells (default: 20 for mlp, 10 for cnn)")
     return parser.parse_args()
 
 
@@ -48,24 +53,33 @@ def chart_path(out: Path) -> Path:
     return out.with_name(f"{out.stem}_scores.png")
 
 
-def prepare_learner(out: Path, resume: bool, seed: int | None) -> Learner:
+def prepare_learner(
+    out: Path, resume: bool, seed: int | None, net: str | None = None, size: int | None = None
+) -> Learner:
     """A new learner, or one that continues from the checkpoint of out.
 
     A new run never replaces an existing model: hours of training would be
-    lost at the first game that scores a point.
+    lost at the first game that scores a point. A resumed run takes its
+    network and board size from the checkpoint.
     """
     checkpoint = checkpoint_path(out)
-    learner = Learner(seed=seed, save_path=out)
     if resume:
         if not checkpoint.exists():
             raise SystemExit(f"There is no checkpoint at {checkpoint}: train without --resume first.")
-        learner.load_checkpoint(checkpoint)
-    elif out.exists() or checkpoint.exists():
+        learner = Learner.from_checkpoint(checkpoint, seed=seed, save_path=out)
+        if net not in (None, learner.net) or size not in (None, learner.board_size):
+            raise SystemExit(
+                f"{out} is a {learner.net} network for a {learner.board_size}x"
+                f"{learner.board_size} board: leave out --net and --size to continue it."
+            )
+        return learner
+    if out.exists() or checkpoint.exists():
         raise SystemExit(
             f"{out} already exists. Continue its training with --resume, "
             "or train a new network with --out and another file name."
         )
-    return learner
+    net = net or "mlp"
+    return Learner(seed=seed, net=net, board_size=size or DEFAULT_BOARD_SIZE[net], save_path=out)
 
 
 def save_chart(scores: list[int], path: Path) -> None:
@@ -105,12 +119,13 @@ def train_with_window(learner: Learner, game: SnakeGame, total_games: int) -> No
 
     from viz.training_window import TrainingStats, TrainingWindow
 
-    window = TrainingWindow(game, learner.batch_size)
+    end_of_game_batch = None if learner.replay_every_step else learner.batch_size
+    window = TrainingWindow(game, end_of_game_batch, learner.net)
     clock = pygame.time.Clock()
     watching = False
     running = True
     steps_per_second = 0.0
-    snap = snapshot(learner.model, get_state(game))
+    snap = snapshot(learner.model, learner.model.observe(game))
 
     while running:
         for event in pygame.event.get():
@@ -128,7 +143,7 @@ def train_with_window(learner: Learner, game: SnakeGame, total_games: int) -> No
             if watching:
                 # Look inside the network on the state it is about to act on,
                 # so the picture matches the move it makes.
-                snap = snapshot(learner.model, get_state(game))
+                snap = snapshot(learner.model, learner.model.observe(game))
                 learner.step(game)
                 # One step per frame: the speed is set by clock.tick below.
                 steps_per_second = WATCH_SPEED
@@ -139,7 +154,7 @@ def train_with_window(learner: Learner, game: SnakeGame, total_games: int) -> No
                     learner.step(game)
                     steps += 1
                 steps_per_second = steps / max(time.perf_counter() - start, 1e-9)
-                snap = snapshot(learner.model, get_state(game))
+                snap = snapshot(learner.model, learner.model.observe(game))
 
         stats = TrainingStats(
             games=learner.games,
@@ -162,8 +177,12 @@ def train_with_window(learner: Learner, game: SnakeGame, total_games: int) -> No
 
 def main() -> None:
     args = parse_args()
-    learner = prepare_learner(args.out, args.resume, args.seed)
-    game = SnakeGame(seed=args.seed)
+    # Our networks are small: splitting each tiny calculation across all the
+    # CPU cores costs more than it saves. Measured on a 16-thread laptop CPU,
+    # one thread trains 2.6 times faster, for both networks.
+    torch.set_num_threads(1)
+    learner = prepare_learner(args.out, args.resume, args.seed, args.net, args.size)
+    game = SnakeGame(learner.board_size, learner.board_size, seed=args.seed)
     # --games counts the games of this run, on top of any already played.
     total_games = learner.games + args.games
     if learner.games:

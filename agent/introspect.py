@@ -6,8 +6,9 @@ Used to draw the network while it plays. Nothing here changes the network.
 from typing import NamedTuple
 
 import torch
+from torch import nn
 
-from agent.model import QNet
+from agent.model import ConvQNet, QNet
 
 
 class NetworkSnapshot(NamedTuple):
@@ -22,8 +23,20 @@ class NetworkSnapshot(NamedTuple):
     hidden_to_output: torch.Tensor  # (3, 256)
 
 
-def snapshot(model: QNet, state: torch.Tensor) -> NetworkSnapshot:
+class ConvSnapshot(NamedTuple):
+    """The convolutional network's inner values for one picture."""
+
+    inputs: torch.Tensor  # (3, S, S) the picture it sees
+    # The output of each convolution layer (after ReLU): one small picture,
+    # a "feature map", per filter. (16, S, S), (32, S/2, S/2), (32, S/4, S/4)
+    feature_maps: list[torch.Tensor]
+    q_values: torch.Tensor  # (3,)
+
+
+def snapshot(model: QNet | ConvQNet, state: torch.Tensor) -> NetworkSnapshot | ConvSnapshot:
     """Run the network on one state, layer by layer, keeping every value."""
+    if isinstance(model, ConvQNet):
+        return _conv_snapshot(model, state)
     first, _, second = model.layers  # Linear, ReLU, Linear
     with torch.no_grad():
         hidden = torch.relu(first(state))
@@ -37,3 +50,17 @@ def snapshot(model: QNet, state: torch.Tensor) -> NetworkSnapshot:
             input_to_hidden=first.weight * state,
             hidden_to_output=second.weight * hidden,
         )
+
+
+def _conv_snapshot(model: ConvQNet, grid: torch.Tensor) -> ConvSnapshot:
+    feature_maps = []
+    with torch.no_grad():
+        x = grid.float()
+        # model.convs is a Sequential: running its layers one at a time gives
+        # the same result as model.convs(x), but lets us keep what we want.
+        for layer in model.convs:
+            x = layer(x)
+            if isinstance(layer, nn.ReLU):
+                feature_maps.append(x)
+        q_values = model.head(x.flatten(start_dim=-3))
+    return ConvSnapshot(grid, feature_maps, q_values)

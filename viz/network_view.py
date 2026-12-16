@@ -54,7 +54,7 @@ class NetworkView:
         rect: pygame.Rect,
         font: pygame.font.Font,
         small_font: pygame.font.Font,
-        batch_size: int,
+        batch_size: int | None,
     ) -> None:
         self.rect = rect
         self.font = font
@@ -201,7 +201,7 @@ class NetworkView:
                 tag = self.small_font.render("random move", True, COOL)
                 screen.blit(tag, (x + 24, y + 18))
             elif chosen and move_flash > 0:
-                error = self.small_font.render(f"learned: off by {last_move.error:+.2f}", True, FOOD)
+                error = self.small_font.render(f"estimate off by {last_move.error:+.2f}", True, FOOD)
                 screen.blit(error, (x + 24, y + 18))
 
         if batch_flash > 0:

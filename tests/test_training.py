@@ -203,3 +203,28 @@ def test_resumed_learner_keeps_counting(tmp_path):
     play_games(resumed, SnakeGame(seed=0), 3)
     assert len(resumed.scores) == 3
     assert resumed.scores[:2] == learner.scores
+
+
+def batch_of_two():
+    states = torch.rand(2, STATE_SIZE)
+    return states, torch.tensor([0, 1]), torch.tensor([1.0, 0.0]), torch.rand(2, STATE_SIZE), torch.zeros(2)
+
+
+def test_target_network_stays_frozen_between_syncs():
+    torch.manual_seed(0)
+    model = QNet()
+    trainer = QTrainer(model, target_sync=3)
+    batch = batch_of_two()
+    before = trainer.compute_targets(*batch[2:])
+    trainer.train_step(*batch)
+    trainer.train_step(*batch)
+    # The live network has changed, the targets have not.
+    assert torch.equal(trainer.compute_targets(*batch[2:]), before)
+    trainer.train_step(*batch)  # third step: the target catches up
+    for live, frozen in zip(model.parameters(), trainer.target_model.parameters()):
+        assert torch.equal(live, frozen)
+
+
+def test_without_target_sync_the_live_network_gives_the_targets():
+    trainer = QTrainer(QNet())
+    assert trainer.target_model is trainer.model

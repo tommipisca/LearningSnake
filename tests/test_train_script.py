@@ -37,3 +37,15 @@ def test_resume_continues_from_the_checkpoint(tmp_path):
 def test_fresh_run_starts_from_zero(tmp_path):
     learner = prepare_learner(tmp_path / "model.pt", resume=False, seed=0)
     assert learner.games == 0
+
+
+def test_fresh_run_builds_the_chosen_net(tmp_path):
+    learner = prepare_learner(tmp_path / "cnn.pt", resume=False, seed=0, net="cnn", size=8)
+    assert (learner.net, learner.board_size) == ("cnn", 8)
+
+
+def test_resume_refuses_another_net(tmp_path):
+    out = tmp_path / "model.pt"
+    Learner(seed=0).save_checkpoint(checkpoint_path(out))
+    with pytest.raises(SystemExit, match="leave out --net"):
+        prepare_learner(out, resume=True, seed=0, net="cnn")
