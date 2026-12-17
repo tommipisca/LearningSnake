@@ -6,6 +6,7 @@
     python train.py --resume         300 more games for runs/model.pt
     python train.py --total 1000     up to 1000 games in all, resuming if possible
     python train.py --net cnn --out runs/cnn.pt   the convolutional network, 10x10 board
+    python train.py --device cuda    on an NVIDIA graphics card (xpu: Intel Arc)
 
 In the window, V switches between full-speed training and watching the
 network play at a visible speed. Training is the same either way: only
@@ -23,6 +24,7 @@ from pathlib import Path
 
 import torch
 
+from agent.device import DEVICES, device_name, pick_device
 from agent.introspect import snapshot
 from agent.learner import Learner
 from agent.model import DEFAULT_BOARD_SIZE, NETS
@@ -51,6 +53,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--resume", action="store_true", help="continue the training of --out")
     parser.add_argument("--net", choices=NETS, help="mlp: 11 numbers (default); cnn: the whole grid")
     add_size_option(parser, default="20 for mlp, 10 for cnn")
+    parser.add_argument("--device", choices=DEVICES, default="cpu", help="where the network computes: cpu (default), cuda (NVIDIA), xpu (Intel Arc), auto (a GPU if there is one)")
     args = parser.parse_args(argv)
     args.size = read_size(parser, args.size)  # (width, height) or None
     return args
@@ -85,6 +88,7 @@ def prepare_learner(
     seed: int | None,
     net: str | None = None,
     size: tuple[int, int] | None = None,
+    device: torch.device | str = "cpu",
 ) -> Learner:
     """A new learner, or one that continues from the checkpoint of out.
 
@@ -96,7 +100,7 @@ def prepare_learner(
     if resume:
         if not checkpoint.exists():
             raise SystemExit(f"There is no checkpoint at {checkpoint}: train without --resume first.")
-        learner = Learner.from_checkpoint(checkpoint, seed=seed, save_path=out)
+        learner = Learner.from_checkpoint(checkpoint, seed=seed, save_path=out, device=device)
         if net not in (None, learner.net) or size not in (None, (learner.width, learner.height)):
             raise SystemExit(
                 f"{out} is a {learner.net} network for a {learner.width}x{learner.height} "
@@ -111,7 +115,7 @@ def prepare_learner(
     net = net or "mlp"
     side = DEFAULT_BOARD_SIZE[net]
     width, height = size or (side, side)
-    return Learner(seed=seed, net=net, width=width, height=height, save_path=out)
+    return Learner(seed=seed, net=net, width=width, height=height, save_path=out, device=device)
 
 
 def save_chart(scores: list[int], path: Path) -> None:
@@ -211,15 +215,18 @@ def main() -> None:
     args = parse_args()
     # Our networks are small: splitting each tiny calculation across all the
     # CPU cores costs more than it saves. Measured on a 16-thread laptop CPU,
-    # one thread trains 2.6 times faster, for both networks.
+    # one thread trains 2.6 times faster, for both networks. With a GPU the
+    # CPU still runs the game and prepares every batch.
     torch.set_num_threads(1)
+    device = pick_device(args.device)
     resume = should_resume(args.out, args.resume, args.total)
-    learner = prepare_learner(args.out, resume, args.seed, args.net, args.size)
+    learner = prepare_learner(args.out, resume, args.seed, args.net, args.size, device)
     total_games = games_goal(learner.games, args.games, args.total)
     if learner.games >= total_games:
         print(f"{args.out} has already played {learner.games} games: nothing to do")
         return
     game = SnakeGame(learner.width, learner.height, seed=args.seed)
+    print(f"training on {device_name(device)}")
     if learner.games:
         print(f"continuing after {learner.games} games (record {learner.record})")
 

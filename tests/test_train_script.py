@@ -81,3 +81,17 @@ def test_size_option_gives_width_and_height():
     assert parse_args(["--size", "12"]).size == (12, 12)
     assert parse_args(["--size", "30", "15"]).size == (30, 15)
     assert parse_args([]).size is None
+
+
+def test_device_defaults_to_the_cpu():
+    assert parse_args([]).device == "cpu"
+
+
+def test_device_can_be_chosen():
+    assert parse_args(["--device", "auto"]).device == "auto"
+
+
+def test_a_new_learner_goes_to_the_chosen_device(tmp_path):
+    learner = prepare_learner(tmp_path / "model.pt", resume=False, seed=0, device="cpu")
+    assert learner.device.type == "cpu"
+    assert next(learner.model.parameters()).device.type == "cpu"

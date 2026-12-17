@@ -15,6 +15,7 @@ import torch
 from torch import nn
 
 from agent.actions import Action
+from agent.device import model_device
 from agent.grid_state import CHANNELS, get_grid_state, grid_side
 from agent.state import STATE_SIZE, get_state
 from snake.game import SnakeGame
@@ -117,7 +118,8 @@ def build_net(net: str, width: int = 20, height: int = 20) -> nn.Module:
 def choose_action(model: nn.Module, state: torch.Tensor) -> Action:
     """The action with the highest Q-value in this state."""
     with torch.no_grad():
-        q_values = model(state)
+        # The state is made on the CPU; the network may be on a GPU.
+        q_values = model(state.to(model_device(model)))
     # argmax() is the position of the largest value: 0, 1 or 2.
     return Action(q_values.argmax().item())
 
@@ -128,10 +130,12 @@ def save_model(model: QNet | ConvQNet, path: Path) -> None:
     torch.save({"config": model.config(), "weights": model.state_dict()}, path)
 
 
-def load_model(path: Path) -> QNet | ConvQNet:
-    """Rebuild the network saved in path and fill it with its numbers."""
+def load_model(path: Path, device: torch.device | str = "cpu") -> QNet | ConvQNet:
+    """Rebuild the network saved in path, fill it with its numbers, put it on device."""
     # weights_only=True: a model file can never run code when loaded.
-    saved = torch.load(path, weights_only=True)
+    # map_location="cpu": a network trained on a GPU also loads on a
+    # computer without one; .to(device) below moves it where it is wanted.
+    saved = torch.load(path, weights_only=True, map_location="cpu")
     if "weights" not in saved:
         # Stages 3 and 4 saved only the weights of a standard QNet.
         saved = {"config": {"net": "mlp"}, "weights": saved}
@@ -144,4 +148,4 @@ def load_model(path: Path) -> QNet | ConvQNet:
         model = ConvQNet(config["width"], config["height"])
     model.load_state_dict(saved["weights"])
     model.eval()
-    return model
+    return model.to(device)

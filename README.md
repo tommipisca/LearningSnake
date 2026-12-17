@@ -16,6 +16,7 @@ board. Each course has you write the code yourself, step by step.
 4. **Training** – rewards, Deep Q-Learning and a live view of the network learning. *(done)*
    - **4b. Resuming** – checkpoints, to continue a training where it stopped. *(done)*
 5. **Advanced** – a convolutional network that sees the whole grid, selectable with `--net cnn`. *(done)*
+6. **Graphics cards** – training and playing on an NVIDIA (CUDA) or Intel Arc (XPU) GPU with `--device`. *(done)*
 
 Notes on the concepts of each stage are in [docs/lessons](docs/lessons).
 
@@ -29,6 +30,30 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
+
+### Graphics cards (optional)
+
+Everything runs on the processor, and for these small networks that is
+also the fastest. To use a graphics card, replace PyTorch with the build
+for it, after the steps above:
+
+```powershell
+# NVIDIA: cu132, or cu134 with a recent driver (pytorch.org, Get Started, says which)
+pip install torch --index-url https://download.pytorch.org/whl/cu132 --force-reinstall
+# Intel Arc and other Intel GPUs
+pip install torch --index-url https://download.pytorch.org/whl/xpu --force-reinstall
+```
+
+Check that PyTorch sees the card, then add `--device` to `train.py` or
+`watch.py` (see [lesson 6](docs/lessons/06-graphics-cards.md)):
+
+```powershell
+python -c "import torch; print(torch.cuda.is_available(), torch.xpu.is_available())"
+python train.py --device cuda    # or xpu, or auto
+```
+
+A network trained on a graphics card plays and keeps training on a
+computer without one, and the other way round.
 
 ## Play
 
@@ -109,6 +134,9 @@ pytest            # fast tests
 pytest -m slow    # real trainings of both networks, about five minutes
 ```
 
+With a GPU build of PyTorch, the tests in `tests/test_device.py` also train
+on the graphics card; without one they are skipped.
+
 ## Project layout
 
 ```
@@ -121,6 +149,7 @@ agent/actions.py   the three relative moves
 agent/state.py     the game as 11 numbers
 agent/grid_state.py  the game as a picture, for the convolutional network
 agent/model.py     the two Q-networks
+agent/device.py    where the networks compute: cpu, cuda or xpu
 agent/play.py      the network playing without a window
 agent/memory.py    replay memory of past moves
 agent/trainer.py   one Q-learning step
