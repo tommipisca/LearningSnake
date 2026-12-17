@@ -69,15 +69,23 @@ class Learner:
         epsilon_end: float = 0.01,
         exploration_games: int | None = None,
         save_path: Path | None = None,
+        device: torch.device | str = "cpu",
     ) -> None:
-        """Settings left as None come from the network's recipe."""
+        """Settings left as None come from the network's recipe.
+
+        device is where the network computes: "cpu", "cuda" or "xpu" (see
+        agent.device). The game and the replay memory stay on the CPU.
+        """
         if seed is not None:
             torch.manual_seed(seed)  # the network's starting weights
         self.rng = random.Random(seed)  # random moves and memory samples
         self.net = net
         self.width = width
         self.height = height
-        self.model = build_net(net, width, height)
+        self.device = torch.device(device)
+        # The network moves to the device before the trainer copies it for
+        # the target network and gives its weights to the optimizer.
+        self.model = build_net(net, width, height).to(self.device)
         recipe = RECIPES[net]
         self.replay_every_step = recipe.replay_every_step
         self.memory = ReplayMemory(memory_size or recipe.memory_size)
@@ -135,7 +143,7 @@ class Learner:
         )
         # How wrong the estimate was, measured before learning changes it.
         with torch.no_grad():
-            q_before = self.model(state)[action].item()
+            q_before = self.model(state.to(self.device))[action].item()
         target = self.trainer.compute_targets(*batch[2:]).item()
         self.last_move = LastMove(action, self._last_was_random, target - q_before)
 
@@ -196,21 +204,24 @@ class Learner:
     def from_checkpoint(cls, path: Path, **options) -> "Learner":
         """A learner that continues from a checkpoint, with the network it names.
 
-        options are the other arguments of Learner (seed, save_path, ...).
+        options are the other arguments of Learner (seed, save_path, device, ...).
+        A checkpoint saved on a GPU continues on the CPU, and the other way round.
         """
-        checkpoint = torch.load(path, weights_only=True)
+        checkpoint = torch.load(path, weights_only=True, map_location="cpu")
         learner = cls(**read_config(checkpoint), **options)
         learner._restore(checkpoint)
         return learner
 
     def load_checkpoint(self, path: Path) -> None:
         """Continue from a checkpoint saved by save_checkpoint."""
-        checkpoint = torch.load(path, weights_only=True)
+        checkpoint = torch.load(path, weights_only=True, map_location="cpu")
         if read_config(checkpoint) != self.config():
             raise ValueError(f"the checkpoint is for another network: {read_config(checkpoint)}")
         self._restore(checkpoint)
 
     def _restore(self, checkpoint: dict) -> None:
+        # load_state_dict copies the saved numbers into the network where it
+        # is; the optimizer moves its own state next to the weights too.
         self.model.load_state_dict(checkpoint["model"])
         # The target network starts again as a copy of the restored network.
         self.trainer.target_model.load_state_dict(checkpoint["model"])

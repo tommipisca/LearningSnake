@@ -13,6 +13,8 @@ import copy
 import torch
 from torch import nn
 
+from agent.device import model_device
+
 
 class QTrainer:
     def __init__(
@@ -24,6 +26,9 @@ class QTrainer:
         loss_fn: nn.Module | None = None,
     ) -> None:
         self.model = model
+        # The batches arrive from the replay memory, on the CPU: they are
+        # moved to the network's device (a no-op when it is the CPU).
+        self.device = model_device(model)
         # gamma in [0, 1): how much future rewards count compared with
         # immediate ones. 0.9 means a reward 10 steps away is worth 0.9**10,
         # about a third of the same reward right now.
@@ -43,6 +48,7 @@ class QTrainer:
         self, rewards: torch.Tensor, next_states: torch.Tensor, dones: torch.Tensor
     ) -> torch.Tensor:
         """reward + gamma * best Q-value of the next state, for a batch. Shape (B,)."""
+        rewards, next_states, dones = (t.to(self.device) for t in (rewards, next_states, dones))
         # The targets are fixed numbers to aim at, not something to train.
         with torch.no_grad():
             best_next = self.target_model(next_states).max(dim=1).values
@@ -63,6 +69,7 @@ class QTrainer:
         actions, rewards, dones (B,).
         """
         targets = self.compute_targets(rewards, next_states, dones)
+        states, actions = states.to(self.device), actions.to(self.device)
         # The network scores all 3 actions, (B, 3); gather keeps, in each
         # row, only the score of the action actually taken -> (B, 1) -> (B,).
         q_taken = self.model(states).gather(1, actions.unsqueeze(1)).squeeze(1)
